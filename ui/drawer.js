@@ -20,8 +20,10 @@ import { registerAllModules } from '../SL/module/register-all.js';
 import { applyTranslations, t } from '../utils/i18n/index.js';
 import { showInitialLocaleChoice } from '../utils/i18n/onboarding.js';
 import { mountHomeStatus } from './home-status.js';
+import { bindDiagnosticPanel } from './diagnostic-bindings.js';
 const extensionFolderPath = `scripts/extensions/third-party/${extensionName}`;
 let disposeHomeStatus = () => {};
+let disposeDiagnostics = () => {};
 
 function bindHomeStatus(mainContainer) {
     disposeHomeStatus();
@@ -108,6 +110,7 @@ async function initializePanel(contentPanel, errorContainer) {
 
     try {
         disposeHomeStatus();
+        disposeDiagnostics();
         // 1. 加载主面板外壳
         const modalContent = await $.get(`${extensionFolderPath}/assets/amily2-modal.html`);
         contentPanel.html(modalContent);
@@ -133,6 +136,7 @@ async function initializePanel(contentPanel, errorContainer) {
             disposeHomeStatus();
             console.warn('[Amily2] Home status panel unavailable:', error);
         }
+        disposeDiagnostics = bindDiagnosticPanel(mainContainer[0], { isAllowed: () => pluginAuthStatus.authorized });
         applyTranslations(mainContainer[0]);
 
         contentPanel.data("initialized", true);
@@ -143,6 +147,7 @@ async function initializePanel(contentPanel, errorContainer) {
         });
     } catch (error) {
         disposeHomeStatus();
+        disposeDiagnostics();
         console.error("[Amily-建设部] 紧急报告：加载模块化蓝图时发生意外:", error);
         const errorMessage = errorContainer
             ? `<p style="color:red; padding:10px; border:1px solid red; border-radius:5px;">${t('drawer.loadPanelError')}</p>`

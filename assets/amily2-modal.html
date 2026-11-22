@@ -322,6 +322,23 @@
                 </div>
             </fieldset>
 
+            <fieldset id="amily2_live_diagnostics" class="settings-group">
+                <legend data-amily-i18n="diagnostics.title">远程诊断</legend>
+                <p class="notes" data-amily-i18n="diagnostics.scope">Amily 仅覆盖已接入的入口、API、渐进记忆和表格服务；其他页面 console 字符串与错误消息归为未知。无法覆盖历史、其他 iframe、Worker 或服务器日志。</p>
+                <p class="notes" data-amily-i18n="diagnostics.risk">过滤不能识别所有敏感内容，日志可能包含隐私。数据发送到服务端，服务端或主机操作者可能访问明文。</p>
+                <p class="notes" data-amily-i18n="diagnostics.flow">在 Web 选择来源并获取一次性授权码，在此选择相同来源。连接期间自动同步符合条件的日志；过滤、限速或网络拥塞可能导致部分日志不发送。断线期间不记录、不补传。停止连接不会删除已保存的日志。</p>
+                <label for="amily2_diag_code" data-amily-i18n="diagnostics.code">Web 一次性授权码</label>
+                <input id="amily2_diag_code" class="text_pole" type="password" autocomplete="off" spellcheck="false" maxlength="256">
+                <label><input id="amily2_diag_consent" type="checkbox"> <span data-amily-i18n="diagnostics.consent">我理解以上范围和风险，同意连接期间持续采集并同步。</span></label>
+                <label><input id="amily2_diag_source_amily" type="checkbox"> <span data-amily-i18n="diagnostics.sourceAmily">Amily 已接入模块的日志</span></label>
+                <label><input id="amily2_diag_source_unknown" type="checkbox" checked> <span data-amily-i18n="diagnostics.sourceUnknown">当前页面其他 / 未知来源日志</span></label>
+                <label><input id="amily2_diag_reconnect" type="checkbox"> <span data-amily-i18n="diagnostics.reconnect">允许自动重连（Web 会话中也须选择；默认关闭）。</span></label>
+                <div class="amily2_settings_block button-pair">
+                    <button id="amily2_diag_connect" class="menu_button" type="button" data-amily-i18n="diagnostics.connect">连接</button>
+                    <button id="amily2_diag_stop" class="menu_button" type="button" data-amily-i18n="diagnostics.stop">停止连接</button>
+                </div>
+                <p id="amily2_diag_status" role="status" aria-live="polite"></p>
+            </fieldset>
             <fieldset id="amily2_diagnostics" class="settings-group">
                 <legend><i class="fas fa-tools"></i> <span data-amily-i18n="main.diagnostics">诊断与操作</span></legend>
                 <div class="amily2_settings_block button-pair">
