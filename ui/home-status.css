@@ -2,9 +2,11 @@
     width: 100%;
     min-width: 0;
     box-sizing: border-box;
-    padding-block: 12px;
-    border-block: 1px solid var(--SmartThemeBorderColor, #777);
-    color: var(--SmartThemeBodyColor, inherit);
+    padding: 12px 14px;
+    border: var(--am2-border, 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.14)));
+    border-radius: var(--am2-radius-md, 10px);
+    background: var(--am2-surface, rgba(255, 255, 255, 0.04));
+    color: var(--am2-text, var(--SmartThemeBodyColor, inherit));
     font-size: 13px;
     line-height: 1.5;
     letter-spacing: 0;
@@ -15,7 +17,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 10px;
     cursor: pointer;
     list-style: none;
 }
@@ -25,10 +27,12 @@
 }
 
 .amily2-home-status .amily2-home-status__chevron {
-    flex: 0 0 12px;
-    width: 12px;
+    flex: 0 0 14px;
+    width: 14px;
     text-align: center;
-    font-size: 12px;
+    font-size: 11px;
+    opacity: 0.72;
+    transition: transform 0.16s ease;
 }
 
 .amily2-home-status[open] > .amily2-home-status__header > .amily2-home-status__chevron {
@@ -39,7 +43,7 @@
     margin: 0;
     min-width: 0;
     flex: 1;
-    font-size: 14px;
+    font-size: 13.5px;
     font-weight: 600;
     line-height: 1.4;
 }
@@ -53,59 +57,66 @@
     height: 36px;
     margin: 0;
     padding: 0;
-    border-radius: 4px;
+    border-radius: var(--am2-radius-sm, 6px);
 }
 
 .amily2-home-status .amily2-home-status__list {
-    margin: 8px 0;
+    margin: 10px 0 4px;
+    padding-top: 8px;
+    border-top: var(--am2-border, 1px solid rgba(255, 255, 255, 0.08));
 }
 
 .amily2-home-status .amily2-home-status__row {
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    gap: 8px 12px;
-    padding-block: 6px;
+    gap: 6px 12px;
+    padding-block: 5px;
 }
 
-.amily2-home-status .amily2-home-status__label,
-.amily2-home-status .amily2-home-status__value {
+.amily2-home-status .amily2-home-status__label {
+    color: var(--am2-muted, rgba(224, 224, 224, 0.65));
     min-width: 0;
     margin: 0;
 }
 
 .amily2-home-status .amily2-home-status__value {
+    min-width: 0;
+    margin: 0;
     font-weight: 600;
 }
 
 .amily2-home-status .amily2-home-status__note {
     margin: 6px 0;
     font-size: 12px;
+    color: var(--am2-muted, rgba(224, 224, 224, 0.68));
 }
 
 .amily2-home-status .amily2-home-status__details > summary {
     cursor: pointer;
     padding-block: 6px;
+    font-size: 12.5px;
+    color: var(--am2-accent-2, #818cf8);
 }
 
 .amily2-home-status .amily2-home-status__modules {
     list-style: none;
-    padding: 0;
+    padding: 6px 0 0;
     margin: 0;
+    border-top: var(--am2-border, 1px solid rgba(255, 255, 255, 0.08));
 }
 
 .amily2-home-status .amily2-home-status__module {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 12px;
-    padding-block: 3px;
+    gap: 10px;
+    padding-block: 4px;
+    font-size: 12.5px;
 }
 
 .amily2-home-status [data-state="expired"],
 .amily2-home-status [data-state="invalid"],
 .amily2-home-status [data-state="insecure"] {
-    text-decoration: underline;
-    text-decoration-style: dotted;
-    text-underline-offset: 3px;
+    color: var(--am2-danger, #ff6b6b);
 }
 
 @media (max-width: 420px) {

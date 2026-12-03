@@ -12,7 +12,7 @@
         align-items: center;
     }
     .header-column.center {
-        gap: 0px;
+        gap: 0;
     }
     .side-button {
         writing-mode: vertical-rl;
@@ -38,54 +38,59 @@
     }
     #amily2_update_button_new {
         display: none;
-        background-color: #4CAF50 !important;
+        background-color: var(--am2-success, #22c55e) !important;
+        color: #ffffff !important;
     }
 
     .version-info-container {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        padding: 8px 12px;
-        background-color: rgba(255, 255, 255, 0.03);
-        border-radius: 5px;
+        gap: 10px;
+        padding: 10px 14px;
+        background: var(--am2-surface, rgba(255, 255, 255, 0.04));
+        border: var(--am2-border, 1px solid rgba(255, 255, 255, 0.1));
+        border-radius: var(--am2-radius-md, 10px);
         font-size: 12px;
-        line-height: 1.3;
+        line-height: 1.35;
     }
 
     .version-info-item {
         display: flex;
         flex-direction: column;
         align-items: center;
-        color: #adb6e6;
+        color: var(--am2-muted, rgba(224, 224, 224, 0.68));
+        min-width: 0;
     }
 
     .version-label {
-        font-size: 10px;
-        opacity: 0.7;
-        margin-bottom: 2px;
+        font-size: 11px;
+        opacity: 0.78;
+        margin-bottom: 3px;
     }
 
     .version-number {
-        font-weight: bold;
-        font-family: monospace;
+        font-weight: 600;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 12.5px;
     }
 
     .version-current .version-number {
-        color: #68b7ff;
+        color: var(--am2-accent-2, #818cf8);
     }
 
     .version-latest .version-number {
-        color: #4CAF50;
+        color: var(--am2-success, #3dd68c);
     }
 
     .version-latest.has-update .version-number {
-        color: #ff6b6b;
+        color: var(--am2-danger, #ff6b6b);
         animation: glow 2s ease-in-out infinite alternate;
     }
 
     @keyframes glow {
-        from { text-shadow: 0 0 5px rgba(255, 107, 107, 0.5); }
-        to { text-shadow: 0 0 10px rgba(255, 107, 107, 0.8), 0 0 15px rgba(255, 107, 107, 0.3); }
+        from { text-shadow: 0 0 4px rgba(255, 107, 107, 0.35); }
+        to { text-shadow: 0 0 10px rgba(255, 107, 107, 0.65); }
     }
 
     .collapsible-legend {
@@ -95,39 +100,90 @@
         justify-content: space-between;
         align-items: center;
         width: 100%;
+        border-radius: var(--am2-radius-sm, 6px);
+        transition: background-color 0.16s ease;
     }
     .collapsible-legend:hover {
-        background-color: rgba(255, 255, 255, 0.05);
+        background-color: var(--am2-surface-hover, rgba(255, 255, 255, 0.07));
     }
     .collapse-icon {
         transition: transform 0.2s ease-in-out;
+        opacity: 0.75;
     }
     .collapsible-content {
         padding-top: 10px;
     }
+
     .disclaimer-box {
-        margin-top: 15px;
-        padding: 12px;
-        border: 1px solid rgba(255, 255, 255, 0.1);
-        border-radius: 8px;
-        background-color: rgba(0, 0, 0, 0.1);
+        padding: 12px 14px;
+        border: var(--am2-border, 1px solid rgba(255, 255, 255, 0.1));
+        border-radius: var(--am2-radius-md, 10px);
+        background: var(--am2-surface, rgba(255, 255, 255, 0.03));
     }
     .disclaimer-emo {
         font-style: italic;
-        color: #adb6e6;
+        color: var(--am2-accent-2, #94a3b8);
         text-align: center;
-        margin-bottom: 10px;
-        font-size: 13px;
+        margin: 0 0 8px 0;
+        font-size: 12.5px;
     }
     .disclaimer-text {
-        font-size: 12px;
-        color: #c0c0c0;
-        line-height: 1.6;
+        font-size: 11.5px;
+        color: var(--am2-muted, rgba(224, 224, 224, 0.7));
+        line-height: 1.55;
+        margin: 0;
     }
     .disclaimer-text strong {
-        color: #ffc107;
-        display: block;
-        margin-bottom: 5px;
+        color: var(--am2-warning, #f5b942);
+        display: inline;
+        margin-right: 4px;
+    }
+
+    .am2-message-board {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        padding: 10px 12px;
+        background: var(--am2-surface, rgba(255, 255, 255, 0.04));
+        border: var(--am2-border, 1px solid rgba(255, 255, 255, 0.08));
+        border-radius: var(--am2-radius-md, 10px);
+        min-height: 40px;
+    }
+    .am2-message-content {
+        color: var(--am2-text, inherit);
+        font-size: 13px;
+        line-height: 1.55;
+        text-align: center;
+        width: 100%;
+        max-width: 100%;
+        max-height: 320px;
+        overflow-y: auto;
+        overflow-wrap: anywhere;
+        box-sizing: border-box;
+        contain: paint;
+    }
+
+    .am2-center-legend {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        width: 100%;
+        gap: 8px;
+    }
+    .am2-center-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+    }
+    .am2-floor-jump-row {
+        display: flex;
+        flex-direction: row;
+        gap: 8px;
+        align-items: center;
+        margin-top: 10px;
+        border-top: var(--am2-border, 1px solid rgba(255, 255, 255, 0.1));
+        padding-top: 12px;
     }
 </style>
 <div class="flex-container">
@@ -161,10 +217,10 @@
 
         <div class="plugin-features" style="display: none;">
 
-            <fieldset class="settings-group">
-                <legend style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+            <fieldset class="settings-group am2-control-bar">
+                <legend class="am2-center-legend">
                     <span><i class="fas fa-cog"></i> <span data-amily-i18n="main.controlCenter">Amily中枢</span></span>
-                    <div style="display: flex; gap: 5px;">
+                    <div class="am2-center-actions">
                         <button id="amily2_refresh_auth" class="menu_button small_button interactable" title="刷新权限信息" data-amily-i18n-title="main.refreshAuthTitle" type="button">
                             <i class="fas fa-sync-alt"></i>
                         </button>
@@ -187,8 +243,8 @@
 
             <fieldset class="settings-group">
                 <legend><i class="fas fa-bullhorn"></i> <span data-amily-i18n="main.authorMessage">作者留言</span></legend>
-                <div id="amily2_message_board" style="display: flex; justify-content: center; align-items: center; padding: 8px; background-color: rgba(255, 255, 255, 0.05); border-radius: 5px; min-height: 40px;">
-                    <div id="amily2_message_content" style="color: #adb6e6; font-size: 13px; line-height: 1.5; text-align: center; width: 100%; max-width: 100%; max-height: 320px; overflow-y: auto; overflow-wrap: anywhere; box-sizing: border-box; contain: paint;"></div>
+                <div id="amily2_message_board" class="am2-message-board">
+                    <div id="amily2_message_content" class="am2-message-content"></div>
                 </div>
             </fieldset>
 
@@ -215,9 +271,9 @@
                 </div>
             </fieldset>
 
-            <fieldset class="settings-group">
+            <fieldset class="settings-group" data-am2-view="entries" data-am2-tab="core">
                 <legend><i class="fas fa-plus-circle"></i> <span data-amily-i18n="main.memoryFeatures">记忆增强</span></legend>
-                <div class="button-group" style="display: flex; justify-content: space-between; gap: 8px;">
+                <div class="button-group am2-entry-grid am2-entry-grid--4">
                     <button id="amily2_open_additional_features" class="menu_button wide_button" type="button"><i class="fas fa-landmark-dome"></i> <span data-amily-i18n="nav.summary">总结模块</span></button>
                     <button id="amily2_open_rag_palace" class="menu_button wide_button" type="button"><i class="fas fa-brain"></i> <span data-amily-i18n="nav.vector">向量模块</span></button>
                     <button id="amily2_open_memorisation_forms" class="menu_button wide_button" type="button"><i class="fas fa-table"></i> <span data-amily-i18n="nav.tables">表格模块</span></button>
@@ -225,36 +281,32 @@
                 </div>
             </fieldset>
 
-            <fieldset class="settings-group">
+            <fieldset class="settings-group" data-am2-view="entries" data-am2-tab="tools">
                 <legend><i class="fas fa-puzzle-piece"></i> <span data-amily-i18n="main.additionalFeatures">附加功能</span></legend>
-                <div class="button-group" style="display: flex; justify-content: space-between; gap: 8px;">
+                <div class="button-group am2-entry-grid am2-entry-grid--4">
                     <button id="amily2_open_character_world_book" class="menu_button wide_button" type="button"><i class="fa-solid fa-book-atlas"></i> <span data-amily-i18n="nav.characterWorld">角色世界</span></button>
                     <button id="amily2_open_text_optimization" class="menu_button wide_button" type="button"><i class="fas fa-cogs"></i> <span data-amily-i18n="nav.textOptimization">正文优化</span></button>
                     <button id="amily2_open_world_editor" class="menu_button wide_button" type="button"><i class="fas fa-globe"></i> <span data-amily-i18n="nav.worldEditor">世界编辑</span></button>
                     <button id="amily2_open_glossary" class="menu_button wide_button" type="button"><i class="fas fa-book"></i> <span data-amily-i18n="nav.glossary">术语表单</span></button>
-                </div>
-                <div class="button-group" style="display: flex; justify-content: space-between; gap: 8px; margin-top: 8px;">
                     <button id="amily2_open_renderer" class="menu_button wide_button" type="button"><i class="fas fa-paint-brush"></i> <span data-amily-i18n="nav.renderer">前端渲染</span></button>
                     <button id="amily2_open_sfigen" class="menu_button wide_button" type="button"><i class="fas fa-image"></i> <span data-amily-i18n="nav.imageGeneration">硅基生图</span></button>
                     <button id="amily2_open_preset_editor" class="menu_button wide_button" type="button"><i class="fa-solid fa-scroll"></i> <span data-amily-i18n="nav.promptChain">提示词链</span></button>
                 </div>
             </fieldset>
 
-            <fieldset class="settings-group">
+            <fieldset class="settings-group" data-am2-view="entries" data-am2-tab="tools">
                 <legend><i class="fas fa-flask"></i> <span data-amily-i18n="main.internalFeatures">内测功能</span></legend>
-                <div class="button-group" style="display: flex; justify-content: space-between; gap: 8px;">
+                <div class="button-group am2-entry-grid am2-entry-grid--2">
                     <button id="amily2_open_super_memory" class="menu_button wide_button" type="button"><i class="fas fa-brain"></i> <span data-amily-i18n="nav.superMemory">超级记忆</span></button>
                     <button id="amily2_open_auto_char_card" class="menu_button wide_button" type="button"><i class="fas fa-robot"></i> <span data-amily-i18n="nav.cardBuilder">一键生卡</span></button>
-                </div>
-                <div class="button-group" style="display: flex; justify-content: space-between; gap: 8px; margin-top: 8px;">
                     <button id="amily2_open_progressive_memory" class="menu_button wide_button" type="button"><i class="fas fa-layer-group"></i> <span data-amily-i18n="nav.progressiveMemory">渐进记忆</span></button>
                     <button id="amily2_open_time_river" class="menu_button wide_button" type="button"><i class="fas fa-water"></i> <span data-amily-i18n="nav.timeRiver">时间河</span></button>
                 </div>
             </fieldset>
 
-            <fieldset class="settings-group">
+            <fieldset class="settings-group" data-am2-view="entries" data-am2-tab="core">
                 <legend><i class="fas fa-shield-alt"></i> <span data-amily-i18n="main.systemConfiguration">系统配置</span></legend>
-                <div class="button-group" style="display: flex; justify-content: space-between; gap: 8px;">
+                <div class="button-group am2-entry-grid am2-entry-grid--2">
                     <button id="amily2_open_api_config" class="menu_button wide_button" type="button"><i class="fas fa-key"></i> <span data-amily-i18n="nav.apiConfig">API 连接配置</span></button>
                     <button id="amily2_open_security_audit" class="menu_button wide_button" type="button"><i class="fas fa-shield-halved"></i> <span data-amily-i18n="nav.cardSecurity">角色卡安检</span></button>
                 </div>
@@ -262,12 +314,37 @@
 
             <hr class="header-divider">
 
-            <fieldset class="settings-group collapsible" data-amily-collapse-key="appearance" data-amily-collapse-legacy-label="界面定制">
+            <fieldset class="settings-group collapsible" data-am2-view="settings" data-am2-tab="system" data-amily-collapse-key="appearance" data-amily-collapse-legacy-label="界面定制">
                 <legend class="collapsible-legend">
                     <span><i class="fas fa-palette"></i> <span data-amily-i18n="main.appearance">界面定制</span></span>
                     <i class="fas fa-chevron-down collapse-icon"></i>
                 </legend>
                 <div class="collapsible-content">
+                    <div class="amily2_settings_block">
+                        <label for="amily2_home_layout" data-amily-i18n="uiRefresh.settings.homeLayoutLabel">首页布局模式</label>
+                        <select id="amily2_home_layout" class="text_pole" aria-label="首页布局模式" data-amily-i18n-aria-label="uiRefresh.settings.homeLayoutLabel">
+                            <option value="modern" data-amily-i18n="uiRefresh.settings.homeLayoutModern">现代卡片路由（推荐 · 桌面左栏 / 手机顶栏）</option>
+                            <option value="legacy" data-amily-i18n="uiRefresh.settings.homeLayoutLegacy">经典平铺布局（保留原版一页平铺）</option>
+                        </select>
+                        <small class="notes" data-amily-i18n="uiRefresh.settings.homeLayoutHelp">现代路由模式：电脑端左侧一二级菜单 + 右侧功能页，手机端顶部菜单，首页独立展示公告与版本；随时可切回经典平铺。</small>
+                    </div>
+                    <div class="amily2_settings_block">
+                        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                            <input type="checkbox" id="amily2_floating_dock_enabled">
+                            <span data-amily-i18n="uiRefresh.settings.floatingDockLabel">启用悬浮快捷工具窗（表格游标 / 立即填表 / 楼层跳转）</span>
+                        </label>
+                        <small class="notes" data-amily-i18n="uiRefresh.settings.floatingDockHelp">在聊天界面边角显示可拖拽、可收起的小浮窗，随时查看当前填表游标并触发立即填表或跳楼。</small>
+                    </div>
+                    <div class="amily2_settings_block">
+                        <label for="amily2_theme_preset" data-amily-i18n="uiRefresh.settings.themePresetLabel">视觉风格</label>
+                        <select id="amily2_theme_preset" class="text_pole" aria-label="视觉风格" data-amily-i18n-aria-label="uiRefresh.settings.themePresetLabel">
+                            <option value="graphite" data-amily-i18n="uiRefresh.settings.themeGraphite">极简石墨（默认 · 靛蓝）</option>
+                            <option value="frost" data-amily-i18n="uiRefresh.settings.themeFrost">柔雾玻璃（冰川青蓝）</option>
+                            <option value="warm" data-amily-i18n="uiRefresh.settings.themeWarm">暖岩纸感（琥珀绯红）</option>
+                            <option value="classic" data-amily-i18n="uiRefresh.settings.themeClassic">经典旧版（原版紫蓝）</option>
+                        </select>
+                        <small class="notes" data-amily-i18n="uiRefresh.settings.themePresetHelp">与 Web 面板共享 4 套风格预设（含经典旧版），可按个人喜好自由切换，不影响宿主主题或聊天数据。</small>
+                    </div>
                     <div class="amily2_settings_block">
                         <label for="amily2_ui_locale" data-amily-i18n="settings.language.label">界面语言</label>
                         <select id="amily2_ui_locale" class="text_pole amily2-ui-locale-select" data-amily-i18n-aria-label="settings.language.label">
@@ -322,7 +399,7 @@
                 </div>
             </fieldset>
 
-            <fieldset id="amily2_live_diagnostics" class="settings-group">
+            <fieldset id="amily2_live_diagnostics" class="settings-group" data-am2-tab="system">
                 <legend data-amily-i18n="diagnostics.title">远程诊断</legend>
                 <p class="notes" data-amily-i18n="diagnostics.scope">Amily 仅覆盖已接入的入口、API、渐进记忆和表格服务；其他页面 console 字符串与错误消息归为未知。无法覆盖历史、其他 iframe、Worker 或服务器日志。</p>
                 <p class="notes" data-amily-i18n="diagnostics.risk">过滤不能识别所有敏感内容，日志可能包含隐私。数据发送到服务端，服务端或主机操作者可能访问明文。</p>
@@ -345,10 +422,10 @@
                     <button class="menu_button primary interactable" id="amily2_test" type="button"><i class="fas fa-search"></i> <span data-amily-i18n="actions.test">测试检查</span></button>
                     <button class="menu_button accent interactable" id="amily2_fix_now" type="button"><i class="fas fa-magic"></i> <span data-amily-i18n="actions.repair">立即修复</span></button>
                 </div>
-                <div class="amily2_settings_block" style="display: flex; flex-direction: row; gap: 10px; align-items: center; margin-top: 10px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 15px;">
+                <div class="amily2_settings_block am2-floor-jump-row">
                     <div style="position: relative; flex-shrink: 0;">
                         <input type="number" id="amily2_jump_to_message_id" class="text_pole" placeholder="楼层" data-amily-i18n-placeholder="actions.floorPlaceholder" min="0" step="1" style="width: 100px !important; padding-left: 30px;">
-                        <i class="fas fa-hashtag" style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: rgba(255,255,255,0.5);"></i>
+                        <i class="fas fa-hashtag" style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); opacity: 0.55;"></i>
                     </div>
                     <button id="amily2_jump_to_message_btn" class="menu_button interactable" type="button" style="flex-grow: 1; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 8px;">
                         <i class="fas fa-share"></i> <span data-amily-i18n="actions.jumpFloor">跳转到楼层</span>

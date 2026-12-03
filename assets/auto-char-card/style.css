@@ -799,3 +799,123 @@
         padding: 10px;
     }
 }
+
+/* ==========================================================================
+   Auto Char Card — Unified Theme Preset Adaptation
+   Follows :root[data-amily2-theme] (graphite | frost | warm; classic keeps legacy)
+   ========================================================================== */
+:root[data-amily2-theme='graphite'] .acc-window {
+    --acc-bg-canvas: #0b0d12;
+    --acc-bg-panel: #12161f;
+    --acc-bg-header: #151a24;
+    --acc-bg-input: #0e121a;
+    --acc-border: rgba(148, 163, 184, 0.16);
+    --acc-text: #f1f5f9;
+    --acc-muted: #94a3b8;
+    --acc-accent: #6366f1;
+    --acc-accent-hover: #818cf8;
+    --acc-radius: 8px;
+}
+
+:root[data-amily2-theme='frost'] .acc-window {
+    --acc-bg-canvas: #0c111b;
+    --acc-bg-panel: #131b2b;
+    --acc-bg-header: #162033;
+    --acc-bg-input: #0f1726;
+    --acc-border: rgba(186, 230, 253, 0.18);
+    --acc-text: #f0f6fc;
+    --acc-muted: #94a8c4;
+    --acc-accent: #38bdf8;
+    --acc-accent-hover: #7dd3fc;
+    --acc-radius: 10px;
+}
+
+:root[data-amily2-theme='warm'] .acc-window {
+    --acc-bg-canvas: #141210;
+    --acc-bg-panel: #1d1a17;
+    --acc-bg-header: #231f1b;
+    --acc-bg-input: #171411;
+    --acc-border: rgba(255, 244, 232, 0.14);
+    --acc-text: #f5f0eb;
+    --acc-muted: #a89f96;
+    --acc-accent: #e05a47;
+    --acc-accent-hover: #eb7362;
+    --acc-radius: 8px;
+}
+
+:root[data-amily2-theme] .acc-window {
+    background-color: var(--acc-bg-canvas) !important;
+    color: var(--acc-text) !important;
+    font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif !important;
+}
+
+:root[data-amily2-theme] .acc-header,
+:root[data-amily2-theme] .acc-panel-header {
+    background-color: var(--acc-bg-header) !important;
+    border-color: var(--acc-border) !important;
+    color: var(--acc-text) !important;
+}
+
+:root[data-amily2-theme] .acc-logo {
+    color: var(--acc-accent) !important;
+}
+
+:root[data-amily2-theme] .acc-left-panel {
+    background-color: var(--acc-bg-panel) !important;
+}
+
+:root[data-amily2-theme] .acc-center-panel,
+:root[data-amily2-theme] .acc-right-panel {
+    background-color: var(--acc-bg-canvas) !important;
+}
+
+:root[data-amily2-theme] .acc-column,
+:root[data-amily2-theme] .acc-divider,
+:root[data-amily2-theme] .acc-input-area {
+    border-color: var(--acc-border) !important;
+}
+
+:root[data-amily2-theme] .acc-form-group label,
+:root[data-amily2-theme] .acc-control-btn {
+    color: var(--acc-muted) !important;
+}
+
+:root[data-amily2-theme] .acc-control-btn:hover {
+    color: var(--acc-text) !important;
+}
+
+:root[data-amily2-theme] .acc-select,
+:root[data-amily2-theme] .acc-input,
+:root[data-amily2-theme] #acc-user-input {
+    background-color: var(--acc-bg-input) !important;
+    border: 1px solid var(--acc-border) !important;
+    color: var(--acc-text) !important;
+    border-radius: var(--acc-radius) !important;
+}
+
+:root[data-amily2-theme] .acc-select:focus,
+:root[data-amily2-theme] .acc-input:focus,
+:root[data-amily2-theme] #acc-user-input:focus {
+    outline: none !important;
+    border-color: var(--acc-accent) !important;
+}
+
+:root[data-amily2-theme] .acc-btn-primary,
+:root[data-amily2-theme] .acc-send-btn {
+    background-color: var(--acc-accent) !important;
+    border-color: var(--acc-accent) !important;
+    color: #ffffff !important;
+    border-radius: var(--acc-radius) !important;
+}
+
+:root[data-amily2-theme] .acc-btn-primary:hover,
+:root[data-amily2-theme] .acc-send-btn:hover {
+    background-color: var(--acc-accent-hover) !important;
+}
+
+:root[data-amily2-theme] .acc-btn-secondary {
+    background-color: var(--acc-bg-panel) !important;
+    border: 1px solid var(--acc-border) !important;
+    color: var(--acc-text) !important;
+    border-radius: var(--acc-radius) !important;
+}
