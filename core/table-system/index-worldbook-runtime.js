@@ -69,7 +69,8 @@ export function createIndexWorldbookRuntime(host) {
         const config = normalizeIndexWorldbookConfig(raw, owner);
         const stateRevision = host.getStateRevision();
         if (!revision(stateRevision)) fail('INDEX_WORLDBOOK_REVISION_REQUIRED');
-        return { context, scope, owner, config, stateRevision, raw, image: JSON.stringify(config), epoch };
+        return { context, scope, owner, config, stateRevision, raw, image: JSON.stringify(config), epoch,
+            routingIdentity: host.routingIdentity?.() };
     }
     function access(tableId, groupId, captured) {
         if (![tableId, groupId].every(validIndexWorldbookId)) fail('WORLDBOOK_ACCESS_DENIED');
@@ -96,7 +97,8 @@ export function createIndexWorldbookRuntime(host) {
     }
     function assertBase(captured, expectedImage = captured.image) {
         const current = host.getContext();
-        if (disposed || stalled || captured.epoch !== epoch || !chatScopesMatch(captured.scope, captureChatScope(current))
+        if (disposed || stalled || captured.epoch !== epoch || captured.routingIdentity !== host.routingIdentity?.()
+            || !chatScopesMatch(captured.scope, captureChatScope(current))
             || getOwner(current) !== captured.owner || host.getStateRevision() !== captured.stateRevision
             || JSON.stringify(normalizeIndexWorldbookConfig(current.chatMetadata[KEY], captured.owner)) !== expectedImage) {
             fail('INDEX_WORLDBOOK_STALE');
@@ -327,6 +329,7 @@ export function createIndexWorldbookRuntime(host) {
             const provenance = [];
             const permissions = [];
             for (const binding of captured.config.bindings.filter(item => item.enabled)) {
+                if (host.allowInjection && !host.allowInjection(binding.tableId, captured.scope)) continue;
                 const permission = access(binding.tableId, binding.groupId, captured);
                 const projection = project(binding, captured, permission);
                 permissions.push({ binding, permission });

@@ -1,6 +1,28 @@
 <style>
     #amily2_time_river_panel {
+        container-type: inline-size;
+        container-name: tr-shell;
         color: var(--am2-text, #e8e8ee);
+    }
+    @container tr-shell (max-width: 440px) {
+        #amily2_time_river_panel .tr-stepper {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        }
+        #amily2_time_river_panel .tr-guide-list {
+            grid-template-columns: minmax(0, 1fr) !important;
+        }
+    }
+    @container tr-shell (max-width: 260px) {
+        #amily2_time_river_panel .tr-stepper {
+            grid-template-columns: minmax(0, 1fr) !important;
+        }
+    }
+    :root[data-amily2-theme] #amily2_time_river_panel .tr-step > strong {
+        background: linear-gradient(135deg, var(--am2-accent), var(--am2-accent-2)) !important;
+    }
+    :root[data-amily2-theme] #amily2_time_river_panel .tr-guide {
+        border-color: var(--am2-border-strong) !important;
+        background: var(--am2-surface) !important;
     }
     #amily2_time_river_panel .tr-shell {
         display: flex;

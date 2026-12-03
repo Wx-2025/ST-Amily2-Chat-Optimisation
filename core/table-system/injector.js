@@ -29,13 +29,13 @@ export function generateTableContent() {
 
         if (fillingMode === 'secondary-api') {
             const contentOnlyTemplate = "##以下内容是故事发生的剧情中提取出的内容，已经转化为表格形式呈现给你，请将以下内容作为后续剧情的一部分参考：\n{{{Amily2TableDataContent}}}";
-            const dataString = convertTablesToCsvStringForContentOnly(tableGroupId);
+            const dataString = convertTablesToCsvStringForContentOnly(tableGroupId, { narrativeOnly: true });
             if (dataString.trim()) {
                 injectionContent = contentOnlyTemplate.replace('{{{Amily2TableDataContent}}}', dataString);
             }
         } else if (fillingMode === 'optimized') {
             const contentOnlyTemplate = "##以下内容是故事发生的剧情中提取出的内容，已经转化为表格形式呈现给你，请将以下内容作为后续剧情的一部分参考：\n{{{Amily2TableDataContent}}}";
-            const dataString = convertTablesToCsvStringForContentOnly(tableGroupId);
+            const dataString = convertTablesToCsvStringForContentOnly(tableGroupId, { narrativeOnly: true });
             if (dataString.trim()) {
                 injectionContent = contentOnlyTemplate.replace('{{{Amily2TableDataContent}}}', dataString);
             }

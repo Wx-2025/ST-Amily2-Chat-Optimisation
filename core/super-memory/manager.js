@@ -11,12 +11,15 @@ import {
 } from "../internal/table-update-channel.js";
 import { getSuperMemoryAccessDecision, hasSuperMemoryAccess } from "./access-policy.js";
 import { eventSource, event_types } from "/script.js";
+import { readTableRouting, permitsTableChannel } from '../table-system/injection-routing.js';
+import { captureChatScope, chatScopesMatch } from '../table-system/infra/chat-scope.js';
 
 /* ── [AMILY2-MODIFIED] ── pipeline integration: awaitSync() export ── */
 let isInitialized = false;
 let updateQueue = [];
 let isProcessing = false;
 let _syncPromise = null; // tracks the running processQueue() promise for pipeline awaiting
+let _syncError = null;
 
 /**
  * [AMILY2-MODIFIED] Pipeline integration:
@@ -114,10 +117,10 @@ function enqueueTableUpdate(payload) {
         }
     }
 
-    const { tableName, data, role, headers, rowStatuses, hint, recordIds } = safePayload;
+    const { tableId, tableName, data, role, headers, rowStatuses, hint, recordIds } = safePayload;
     console.log(`[Amily2-SuperMemory] 收到表格更新: ${tableName} (Role: ${role})`);
 
-    updateQueue.push({ tableName, data, role, headers, rowStatuses, hint, recordIds });
+    updateQueue.push({ tableId, tableName, data, role, headers, rowStatuses, hint, recordIds, scope: captureChatScope(getContext()) });
     // 【修复】队列正忙时不可覆盖 _syncPromise：旧实现每次都赋值 processQueue()，
     // 而 processQueue 在 isProcessing 时立即返回（已 resolve 的空 Promise），
     // 导致 Pipeline Stage 4 的 awaitSync() 穿透、在同步未完成时放行后续阶段。
@@ -136,6 +139,7 @@ function handleTableUpdate(payload) {
 async function processQueue() {
     if (isProcessing || updateQueue.length === 0) return;
     isProcessing = true;
+    _syncError = null;
 
     try {
         while (updateQueue.length > 0) {
@@ -145,7 +149,7 @@ async function processQueue() {
             updateQueue.length = 0; // 清空队列
             
             for (const task of currentBatch) {
-                consolidatedTasks.set(task.tableName, task);
+                consolidatedTasks.set(JSON.stringify([task.scope?.chatId, task.scope?.epoch, task.tableId]), task);
             }
             
             if (currentBatch.length > consolidatedTasks.size) {
@@ -163,6 +167,7 @@ async function processQueue() {
         // 表格系统自己的 msg.extra.amily2_tables_data（infra/persistence.js）。
 
     } catch (error) {
+        _syncError = error;
         console.error('[Amily2-SuperMemory] 处理更新队列失败:', error);
     } finally {
         isProcessing = false;
@@ -174,15 +179,16 @@ async function processQueue() {
 
 async function processUpdateTask(task) {
     if (!hasSuperMemoryAccess()) return;
-    const { tableName, data, role, hint, headers, rowStatuses, recordIds } = task;
+    const { tableId, tableName, data, role, hint, headers, rowStatuses, recordIds } = task;
+    const currentTable = getMemoryState()?.find(table => table.id === tableId);
+    const routeCurrent = () => chatScopesMatch(task.scope, captureChatScope(getContext())) && hasSuperMemoryAccess()
+        && (extension_settings[extensionName] || {}).super_memory_enabled !== false
+        && currentTable && getMemoryState()?.some(table => table.id === tableId && table.name === tableName)
+        && permitsTableChannel(currentTable, readTableRouting(getContext()), extension_settings[extensionName] || {}, 'super-memory');
+    if (!routeCurrent()) return;
 
     const settings = extension_settings[extensionName] || {};
     const tableSettings = settings.superMemory_tableSettings?.[tableName] || {};
-
-    if (tableSettings.sync === false) {
-        console.log(`[Amily2-SuperMemory] 表格 ${tableName} 已配置为不写入世界书，跳过同步。`);
-        return;
-    }
 
     const isIndexConstant = tableSettings.constant !== false;
 
@@ -198,6 +204,7 @@ async function processUpdateTask(task) {
         isIndexConstant,
         pinFirstRow: tableSettings.pinFirstRow === true,
         recordIds,
+        assertCurrent: () => { if (!routeCurrent()) throw new Error('TABLE_ROUTING_STALE'); },
     });
 
     if (hint) {
@@ -281,7 +288,7 @@ function updateDashboardCounters() {
     }
 }
 
-export async function forceSyncAll() {
+export async function forceSyncAll({ strict = false } = {}) {
     if (!hasSuperMemoryAccess()) {
         console.warn('[Amily2-SuperMemory] 当前授权不满足正式 Type1 要求，已跳过全量同步。');
         return;
@@ -308,14 +315,15 @@ export async function forceSyncAll() {
 
     for (const table of tables) {
         try {
-            updateQueue.push(normalizeTableUpdatePayload({
+            updateQueue.push({ ...normalizeTableUpdatePayload({
                 tableId: table.id,
                 tableName: table.name,
                 data: table.rows,
                 headers: table.headers,
                 rowStatuses: table.rowStatuses || [],
+                ...(table.primaryKey?.columnIds?.length ? { recordIds: table.rowMeta?.map(row => row.id) } : {}),
                 role: inferTableRole(table.name), // 复用 events-schema 的统一推断，避免两处逻辑漂移
-            }));
+            }), scope: captureChatScope(getContext()) });
         } catch (error) {
             console.error(`[Amily2-SuperMemory] 已跳过无效或超限表格 ${table?.name || '<unknown>'}:`, error);
         }
@@ -325,6 +333,7 @@ export async function forceSyncAll() {
         _syncPromise = processQueue();
     }
     await _syncPromise;
+    if (strict && _syncError) throw _syncError;
     console.log('[Amily2-SuperMemory] 全量同步完成。');
 }
 

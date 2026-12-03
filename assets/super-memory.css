@@ -1,176 +1,381 @@
-#sm-modal-container {
-    color: #e0e0e0;
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    padding: 10px;
-    height: calc(100% - 60px); /* Adjust based on header height */
+/* ==========================================================================
+   Super Memory & Progressive Memory — Modern Unified Theme Layer
+   Follows --am2-* design tokens across all 4 theme presets
+   ========================================================================== */
+
+#sm-modal-container,
+#pm-modal-container {
+    container-type: inline-size;
+    container-name: am2-memory-shell;
+    color: var(--am2-text, #e8e8ee);
+    font-family: var(--am2-font, inherit);
+    padding: 6px 4px 16px;
     display: flex;
     flex-direction: column;
+    gap: 12px;
+    box-sizing: border-box;
+    font-size: 13px;
+    line-height: 1.5;
 }
 
+#sm-modal-container {
+    height: calc(100% - 56px);
+}
+
+/* Intro Card */
 .sm-intro-box {
-    background: rgba(0, 0, 0, 0.2);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 8px;
-    padding: 15px;
-    margin-bottom: 15px;
+    background: var(--am2-surface, rgba(255, 255, 255, 0.04));
+    border: var(--am2-border, 1px solid rgba(148, 163, 184, 0.16));
+    border-left: 3px solid var(--am2-accent, #6366f1);
+    border-radius: var(--am2-radius-md, 10px);
+    padding: 12px 14px;
+    margin: 0;
 }
 
 .sm-intro-box h3 {
-    margin-top: 0;
-    color: #05c3f3; /* Amily Blue */
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-    padding-bottom: 5px;
+    margin: 0 0 6px 0;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--am2-text, #f1f5f9);
+    display: flex;
+    align-items: center;
+    gap: 7px;
 }
 
+.sm-intro-box h3 i {
+    color: var(--am2-accent, #6366f1);
+}
+
+.sm-intro-box p {
+    margin: 4px 0 0;
+    font-size: 12px;
+    color: var(--am2-muted, rgba(148, 163, 184, 0.88));
+    line-height: 1.55;
+}
+
+/* Segmented Tab Navigation */
 .sm-navigation-deck {
-    display: flex;
-    gap: 5px;
-    margin-bottom: 15px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-    padding-bottom: 5px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px;
+    margin: 0;
+    border-radius: var(--am2-radius-md, 10px);
+    background: var(--am2-surface-2, rgba(255, 255, 255, 0.06));
+    border: var(--am2-border, 1px solid rgba(148, 163, 184, 0.16));
 }
 
 .sm-nav-item {
     background: transparent;
     border: none;
-    color: #888;
-    padding: 8px 15px;
+    color: var(--am2-muted, rgba(148, 163, 184, 0.85));
+    padding: 7px 10px;
     cursor: pointer;
-    border-radius: 5px 5px 0 0;
-    transition: all 0.2s;
+    border-radius: calc(var(--am2-radius-md, 10px) - 3px);
+    font-size: 12.5px;
+    font-weight: 500;
+    transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .sm-nav-item:hover {
-    background: rgba(255, 255, 255, 0.05);
-    color: #ccc;
+    color: var(--am2-text, #f1f5f9);
+    background: var(--am2-surface-hover, rgba(255, 255, 255, 0.08));
 }
 
 .sm-nav-item.active {
-    background: rgba(255, 255, 255, 0.1);
-    color: #05c3f3;
-    border-bottom: 2px solid #05c3f3;
+    background: var(--am2-accent, #6366f1);
+    color: #ffffff;
+    font-weight: 600;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
 }
 
 .sm-scroll {
     flex-grow: 1;
     overflow-y: auto;
-    padding-right: 5px;
+    padding-right: 2px;
 }
 
 .sm-tab-pane {
     display: none;
-    animation: fadeIn 0.3s ease;
+    animation: smFadeSlide 0.18s ease;
 }
 
 .sm-tab-pane.active {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
 }
 
-@keyframes fadeIn {
-    from { opacity: 0; transform: translateY(5px); }
+@keyframes smFadeSlide {
+    from { opacity: 0; transform: translateY(3px); }
     to { opacity: 1; transform: translateY(0); }
 }
 
+/* Section Card / Fieldset */
 .sm-settings-group {
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 8px;
-    padding: 15px;
-    margin-bottom: 15px;
-    background: rgba(0, 0, 0, 0.1);
+    border: var(--am2-border, 1px solid rgba(148, 163, 184, 0.16));
+    border-radius: var(--am2-radius-md, 10px);
+    padding: 12px 14px;
+    margin: 0;
+    background: var(--am2-surface, rgba(255, 255, 255, 0.04));
+    box-sizing: border-box;
 }
 
 .sm-settings-group legend {
-    color: #05c3f3;
-    font-weight: bold;
-    padding: 0 5px;
+    color: var(--am2-text, #f1f5f9);
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 0 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
 }
 
+.sm-settings-group legend i {
+    color: var(--am2-accent-2, #818cf8);
+}
+
+/* Collapsible Advanced Card (Progressive Memory) */
+.am2-beta-fold {
+    border: var(--am2-border, 1px solid rgba(148, 163, 184, 0.16));
+    border-radius: var(--am2-radius-md, 10px);
+    background: var(--am2-surface, rgba(255, 255, 255, 0.04));
+    overflow: hidden;
+}
+
+.am2-beta-fold > summary {
+    list-style: none;
+    padding: 11px 14px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--am2-text, #f1f5f9);
+    user-select: none;
+    transition: background-color 0.15s ease;
+}
+
+.am2-beta-fold > summary::-webkit-details-marker {
+    display: none;
+}
+
+.am2-beta-fold > summary:hover {
+    background: var(--am2-surface-hover, rgba(255, 255, 255, 0.06));
+}
+
+.am2-beta-fold > summary .am2-fold-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.am2-beta-fold > summary .am2-fold-title i {
+    color: var(--am2-accent-2, #818cf8);
+}
+
+.am2-beta-fold > summary .am2-fold-chevron {
+    font-size: 11px;
+    opacity: 0.7;
+    transition: transform 0.18s ease;
+}
+
+.am2-beta-fold[open] > summary .am2-fold-chevron {
+    transform: rotate(180deg);
+}
+
+.am2-beta-fold .am2-beta-fold-body {
+    padding: 10px 14px 14px;
+    border-top: var(--am2-border, 1px solid rgba(148, 163, 184, 0.12));
+}
+
+/* Control Rows */
 .sm-control-block {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 10px;
-    padding: 5px 0;
-    border-bottom: 1px dashed rgba(255, 255, 255, 0.05);
+    gap: 10px;
+    padding: 8px 0;
+    margin: 0;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.09);
 }
 
 .sm-control-block:last-child {
     border-bottom: none;
+    padding-bottom: 2px;
 }
 
+.sm-control-block > label:not(.sm-toggle-switch) {
+    font-size: 12.5px;
+    color: var(--am2-text, #e8e8ee);
+    min-width: 0;
+    flex: 1;
+    margin: 0;
+}
+
+#sm-modal-container .sm-control-block > input[type="number"],
+#pm-modal-container .sm-control-block > input[type="number"] {
+    width: 96px;
+    max-width: 120px;
+    flex: 0 0 auto;
+}
+
+#sm-modal-container .sm-control-block > input[type="text"],
+#pm-modal-container .sm-control-block > input[type="text"] {
+    width: 160px;
+    max-width: 55%;
+    flex: 0 1 auto;
+}
+
+/* Override legacy inline dark inputs cleanly */
+#sm-modal-container input[type="number"],
+#sm-modal-container input[type="text"],
+#sm-modal-container select,
+#sm-modal-container textarea,
+#pm-modal-container input[type="number"],
+#pm-modal-container input[type="text"],
+#pm-modal-container select,
+#pm-modal-container textarea,
 .sm-input {
-    background: rgba(0, 0, 0, 0.3);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    color: #fff;
-    padding: 5px 8px;
-    border-radius: 4px;
-    width: 80px;
-    text-align: center;
+    background: rgba(0, 0, 0, 0.24) !important;
+    border: var(--am2-border-strong, 1px solid rgba(148, 163, 184, 0.28)) !important;
+    color: var(--am2-text, #f1f5f9) !important;
+    padding: 6px 9px !important;
+    border-radius: var(--am2-radius-sm, 6px) !important;
+    font-size: 12.5px !important;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    box-sizing: border-box;
 }
 
+#pm-modal-container select[multiple] {
+    color-scheme: dark;
+    background: rgba(12, 16, 24, 0.88) !important;
+}
+
+#pm-modal-container select[multiple] option {
+    background: #141925;
+    color: var(--am2-text, #f1f5f9);
+    padding: 4px 6px;
+}
+
+#sm-modal-container input:focus,
+#sm-modal-container select:focus,
+#sm-modal-container textarea:focus,
+#pm-modal-container input:focus,
+#pm-modal-container select:focus,
+#pm-modal-container textarea:focus {
+    outline: none !important;
+    border-color: var(--am2-accent, #6366f1) !important;
+    box-shadow: var(--am2-focus, 0 0 0 2px rgba(99, 102, 241, 0.35)) !important;
+}
+
+#sm-modal-container small,
+#pm-modal-container small {
+    color: var(--am2-muted, rgba(148, 163, 184, 0.8)) !important;
+    font-size: 11.5px !important;
+    line-height: 1.5;
+}
+
+#pm-source-diagnostics {
+    margin: 8px 0 0;
+    padding: 8px 10px;
+    border-radius: var(--am2-radius-sm, 6px);
+    background: rgba(0, 0, 0, 0.22);
+    border: var(--am2-border, 1px solid rgba(148, 163, 184, 0.14));
+    font-size: 11.5px;
+    color: var(--am2-muted, rgba(148, 163, 184, 0.9));
+}
+
+/* Action Buttons */
 .sm-button-group {
-    display: flex;
-    gap: 10px;
-    margin-top: 15px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 12px;
 }
 
 .sm-action-button {
-    flex: 1;
-    padding: 8px;
-    border: none;
-    border-radius: 4px;
+    padding: 8px 12px;
+    border: var(--am2-border-strong, 1px solid rgba(148, 163, 184, 0.26));
+    border-radius: var(--am2-radius-md, 8px);
     cursor: pointer;
-    font-weight: bold;
-    transition: background 0.2s;
-    background: #4a4a4a;
-    color: #fff;
+    font-size: 12.5px;
+    font-weight: 600;
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+    background: var(--am2-surface-2, rgba(255, 255, 255, 0.08));
+    color: var(--am2-text, #f1f5f9);
+}
+
+.sm-action-button:hover {
+    background: var(--am2-surface-hover, rgba(255, 255, 255, 0.14));
+    transform: translateY(-1px);
 }
 
 .sm-action-button.success {
-    background: #28a745;
+    background: var(--am2-accent, #6366f1);
+    border-color: var(--am2-accent, #6366f1);
+    color: #ffffff;
 }
 
 .sm-action-button.success:hover {
-    background: #218838;
+    filter: brightness(1.08);
 }
 
 .sm-action-button.danger {
-    background: #dc3545;
+    background: rgba(239, 68, 68, 0.14);
+    border-color: rgba(239, 68, 68, 0.4);
+    color: #fca5a5;
 }
 
 .sm-action-button.danger:hover {
-    background: #c82333;
+    background: rgba(239, 68, 68, 0.25);
+    border-color: rgba(239, 68, 68, 0.65);
 }
 
+/* Status Badge */
 .sm-status-indicator {
-    font-weight: bold;
-    color: #ffc107; /* Warning yellow */
+    font-weight: 600;
+    font-size: 12px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: rgba(245, 158, 11, 0.15);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    color: var(--am2-warning, #f59e0b);
 }
 
-/* Toggle Switch */
+/* Modern Toggle Switch */
+.sm-control-block > label.sm-toggle-switch,
 .sm-toggle-switch {
     position: relative;
     display: inline-block;
-    width: 40px;
-    height: 20px;
+    flex: 0 0 38px !important;
+    width: 38px !important;
+    min-width: 38px !important;
+    max-width: 38px !important;
+    height: 22px !important;
+    margin: 0;
 }
 
 .sm-toggle-switch input {
+    position: absolute;
     opacity: 0;
-    width: 0;
-    height: 0;
+    width: 0 !important;
+    height: 0 !important;
+    margin: 0 !important;
 }
 
 .sm-slider {
     position: absolute;
     cursor: pointer;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background-color: #ccc;
-    transition: .4s;
-    border-radius: 20px;
+    inset: 0;
+    background-color: rgba(148, 163, 184, 0.3);
+    transition: background-color 0.2s ease;
+    border-radius: 999px;
 }
 
 .sm-slider:before {
@@ -178,17 +383,30 @@
     content: "";
     height: 16px;
     width: 16px;
-    left: 2px;
-    bottom: 2px;
-    background-color: white;
-    transition: .4s;
+    left: 3px;
+    bottom: 3px;
+    background-color: #ffffff;
+    transition: transform 0.2s ease;
     border-radius: 50%;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
 }
 
-input:checked + .sm-slider {
-    background-color: #05c3f3;
+.sm-toggle-switch input:checked + .sm-slider {
+    background-color: var(--am2-accent, #6366f1);
 }
 
-input:checked + .sm-slider:before {
-    transform: translateX(20px);
+.sm-toggle-switch input:checked + .sm-slider:before {
+    transform: translateX(16px);
+}
+
+/* Narrow Drawer Adaptation */
+@container am2-memory-shell (max-width: 340px) {
+    .sm-control-block {
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .sm-button-group {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }

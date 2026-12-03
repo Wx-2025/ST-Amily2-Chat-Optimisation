@@ -104,6 +104,7 @@
             
             <div class="sinan-navigation-deck" style="gap: 5px; margin-bottom: 10px;">
                 <button class="sinan-nav-item active" data-tab="injection-settings"><i class="fas fa-cogs"></i> <span data-amily-i18n="apiTableUi.table.injection">注入设置</span></button>
+                <button class="sinan-nav-item" data-tab="injection-routing" type="button"><i class="fas fa-route"></i> <span data-amily-i18n="apiTableUi.table.routingTab">按表分流</span></button>
                 <button class="sinan-nav-item" data-tab="action-center"><i class="fas fa-toolbox"></i> <span data-amily-i18n="apiTableUi.table.actions">操作中心</span></button>
                 <button class="sinan-nav-item amily2-fill-review-nav" data-tab="fill-review">
                     <i class="fas fa-exclamation-triangle"></i> <span data-amily-i18n="apiTableUi.table.review">错误审查</span>
@@ -116,6 +117,12 @@
 
             <div class="sinan-content-wrapper">
                 <div id="sinan-injection-settings-tab" class="sinan-tab-pane active">
+                    <div class="am2-tr-quick-callout">
+                        <span data-amily-i18n="apiTableUi.table.routingCallout">需要让总结表走渐进记忆、其余周边表走正文参考且不重复发送？</span>
+                        <button id="amily2-open-injection-routing-tab" class="menu_button secondary small_button interactable" type="button">
+                            <i class="fas fa-route"></i> <span data-amily-i18n="apiTableUi.table.routingOpen">配置按表分流</span>
+                        </button>
+                    </div>
                     <div class="inline-settings-grid">
                         <label for="table-injection-position" data-amily-i18n="apiTableUi.table.position">注入位置</label>
                         <select id="table-injection-position" class="text_pole">
@@ -172,6 +179,8 @@
                         </label>
                     </div>
                 </div>
+
+                <div id="sinan-injection-routing-tab" class="sinan-tab-pane"></div>
 
                 <div id="sinan-world-settings-tab" class="sinan-tab-pane">
                     <div class="amily2_opt_settings_block">

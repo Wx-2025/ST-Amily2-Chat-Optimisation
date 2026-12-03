@@ -49,12 +49,14 @@ export async function syncToLorebook(tableName, data, indexText, role, headers, 
         pinFirstRow = false,
     } = opts;
     console.log(`[Amily2-Bridge] 开始同步表格: ${tableName} (Depth: ${depth}, IndexConstant: ${isIndexConstant}, PinFirstRow: ${pinFirstRow})`);
-    return withLoreLock(`syncToLorebook(${tableName})`, async () => {
-    await _doEnsureBook(getMemoryBookName());
-
     const bookName = getMemoryBookName();
+    return withLoreLock(`syncToLorebook(${tableName})`, async () => {
+    opts.assertCurrent?.();
+    await _doEnsureBook(bookName);
+    opts.assertCurrent?.();
 
     let entries = await amilyHelper.getLorebookEntries(bookName);
+    opts.assertCurrent?.();
     if (!entries) entries = [];
     const entriesByComment = indexLorebookEntriesByComment(entries);
 
@@ -232,18 +234,21 @@ export async function syncToLorebook(tableName, data, indexText, role, headers, 
     }
 
     if (entriesToDelete.length > 0) {
+        opts.assertCurrent?.();
         console.log(`[Amily2-Bridge] 清理 ${entriesToDelete.length} 个废弃条目...`);
-        await amilyHelper.deleteLorebookEntries(bookName, entriesToDelete);
+        if (await amilyHelper.deleteLorebookEntries(bookName, entriesToDelete) === false) throw new Error('SUPER_MEMORY_SYNC_FAILED');
     }
 
     if (entriesToUpdate.length > 0) {
+        opts.assertCurrent?.();
         console.log(`[Amily2-Bridge] 更新 ${entriesToUpdate.length} 个条目...`);
-        await amilyHelper.setLorebookEntries(bookName, entriesToUpdate);
+        if (await amilyHelper.setLorebookEntries(bookName, entriesToUpdate) === false) throw new Error('SUPER_MEMORY_SYNC_FAILED');
     }
     
     if (entriesToCreate.length > 0) {
+        opts.assertCurrent?.();
         console.log(`[Amily2-Bridge] 创建 ${entriesToCreate.length} 个新条目...`);
-        await amilyHelper.createLorebookEntries(bookName, entriesToCreate);
+        if (await amilyHelper.createLorebookEntries(bookName, entriesToCreate) === false) throw new Error('SUPER_MEMORY_SYNC_FAILED');
     }
 
     if (entriesToDelete.length === 0 && entriesToUpdate.length === 0 && entriesToCreate.length === 0) {

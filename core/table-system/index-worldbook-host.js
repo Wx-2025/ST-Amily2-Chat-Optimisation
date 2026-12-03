@@ -14,6 +14,7 @@ import { indexWorldbookChatOwner, initializeIndexWorldbookRuntime } from './inde
 import { createIndexWorldbookGeneration } from './index-worldbook-generation.js';
 import { projectIndexWorldbook } from './index-worldbook.js';
 import { normalizeQueryIndexes } from './query-indexes.js';
+import { readTableRouting, permitsTableChannel } from './injection-routing.js';
 
 const fail = code => { throw indexWorldbookError(code); };
 const MAX_HEADER_BYTES = 8 * 1024 * 1024;
@@ -69,7 +70,7 @@ async function readHeader(reader) {
 
 /** Real module policy, registry and shared persistence; only host I/O/store
  * acquisition is replaceable in tests. There is no supplied `allowed` flag. */
-export function createIndexWorldbookHostAdapter({ getContext, getTables, getRequestHeaders, fetchImpl = globalThis.fetch }) {
+export function createIndexWorldbookHostAdapter({ getContext, getTables, getRequestHeaders, getSettings = () => ({}), fetchImpl = globalThis.fetch }) {
     if ([getContext, getTables, getRequestHeaders, fetchImpl].some(item => typeof item !== 'function')) {
         fail('INDEX_WORLDBOOK_ADAPTER_REQUIRED');
     }
@@ -207,6 +208,11 @@ export function createIndexWorldbookHostAdapter({ getContext, getTables, getRequ
         }
     }
     return { getContext, getTables, getStateRevision, readAccess: readTableAccess, readTableSchema, project,
+        routingIdentity: () => JSON.stringify([readTableRouting(getContext()), getSettings().progressive_memory]),
+        allowInjection: (tableId, scope) => {
+            const table = getTables(scope)?.find(item => item.id === tableId);
+            return !!table && permitsTableChannel(table, readTableRouting(getContext()), getSettings(), 'index-worldbook');
+        },
         generationAdapter: createIndexWorldbookGeneration(), commit, readPersistedConfig, recoverSharedWrite, recoverPersistedConfig };
 }
 
@@ -218,10 +224,11 @@ export async function initializeCurrentIndexWorldbookRuntime() {
     if (current) return current;
     if (initializing) return initializing;
     initializing = (async () => {
-        const [{ getContext }, { getRequestHeaders }, { getMemoryStateForScope }] = await Promise.all([
-            import('/scripts/extensions.js'), import('/script.js'), import('./manager.js'),
+        const [{ getContext, extension_settings }, { getRequestHeaders }, { getMemoryStateForScope }, { extensionName }] = await Promise.all([
+            import('/scripts/extensions.js'), import('/script.js'), import('./manager.js'), import('../../utils/settings.js'),
         ]);
-        const host = createIndexWorldbookHostAdapter({ getContext, getRequestHeaders, getTables: getMemoryStateForScope });
+        const host = createIndexWorldbookHostAdapter({ getContext, getRequestHeaders, getTables: getMemoryStateForScope,
+            getSettings: () => extension_settings[extensionName] || {} });
         const runtime = await initializeIndexWorldbookRuntime(host);
         const unsubscribeAuth = subscribePluginAuthStatus(runtime.invalidate);
         const unsubscribeTables = subscribeTableState(runtime.invalidate);

@@ -11,10 +11,17 @@ import { showHistoriographyRecoveryDialog } from './historiography-recovery-dial
 import { showLegacyHistoricalRecoveryDialog } from './historiography-legacy-recovery-dialog.js';
 import { bindLegacyRecoveryScan } from './historiography-legacy-scan.js';
 import { bindChatSummaryTransferControls } from './historiography-chat-transfer-dialog.js';
+import { bindCardSummaryInheritanceControl } from './historiography-card-inheritance-dialog.js';
 import { bindChatSummaryClearControls } from './historiography-chat-clear.js';
 import { bindSummaryHistoryCleanup } from './historiography-history-cleanup.js';
 import { bindSummaryReconciliation } from './historiography-reconciliation.js';
-import { previewChatSummaryTransfer, confirmChatSummaryTransfer, exportChatSummaryTransferSource, exportRawChatLedger } from '../core/historiography/storage.js';
+import {
+  cardSummaryInheritance,
+  previewChatSummaryTransfer,
+  confirmChatSummaryTransfer,
+  exportChatSummaryTransferSource,
+  exportRawChatLedger,
+} from '../core/historiography/storage.js';
 import { pluginAuthStatus } from '../utils/auth-state.js';
 import { configManager } from '../utils/config/ConfigManager.js';
 import { ruleProfileManager, resolveHistoriographyRuleConfig } from '../utils/config/RuleProfileManager.js';
@@ -84,6 +91,7 @@ function formatLedgerValidationError(message) {
 let unsubscribeLedgerLocale = () => {};
 let unsubscribeLedgerStatus = () => {};
 let unsubscribeChatClear = () => {};
+let unsubscribeCardInheritance = () => {};
 
 function buildLedgerStatusHtml(status) {
   if (!status.available) {
@@ -614,6 +622,7 @@ export function bindHistoriographyEvents() {
 
     unsubscribeLedgerStatus();
     unsubscribeChatClear();
+    unsubscribeCardInheritance();
     const statusRefresh = createLedgerStatusRefresh({
       load: getHistoriographyLedgerStatus,
       scope: () => {
@@ -656,6 +665,18 @@ export function bindHistoriographyEvents() {
     const copySource = document.getElementById('historiography_copy_source');
     const copyButton = document.getElementById('historiography_copy_to_chat');
     const exportCard = document.getElementById('historiography_export_card');
+    const cardInheritance = bindCardSummaryInheritanceControl({
+      root: document,
+      service: cardSummaryInheritance,
+      getContext,
+      eventSource,
+      event_types,
+      getDestination: () => extension_settings[extensionName]?.historiographyStorageMode === 'chat' ? 'chat' : 'worldbook',
+      onSaved: () => {
+        void refreshLedgerStatus();
+      },
+    });
+    unsubscribeCardInheritance = () => cardInheritance.dispose();
     const chatTransfers = bindChatSummaryTransferControls({
       root: document, getContext, getSettings: () => extension_settings[extensionName],
       getAuthState: () => pluginAuthStatus,

@@ -21,6 +21,7 @@ import { PLAIN as PRESET_PLAIN, TRADITIONAL as PRESET_TRADITIONAL, EN as PRESET_
 import { PLAIN as AUTO_CARD_PLAIN, TRADITIONAL as AUTO_CARD_TRADITIONAL, EN as AUTO_CARD_EN } from './messages/auto-char-card.js';
 import { PLAIN as FILL_AUTOMATION_PLAIN, TRADITIONAL as FILL_AUTOMATION_TRADITIONAL, EN as FILL_AUTOMATION_EN } from './messages/fill-automation.js';
 import { PLAIN as DIAGNOSTICS_PLAIN, TRADITIONAL as DIAGNOSTICS_TRADITIONAL, EN as DIAGNOSTICS_EN } from './messages/diagnostics.js';
+import { PLAIN as UI_REFRESH_PLAIN, TRADITIONAL as UI_REFRESH_TRADITIONAL, EN as UI_REFRESH_EN } from './messages/ui-refresh.js';
 
 export const I18N_SCHEMA_VERSION = 1;
 
@@ -65,6 +66,7 @@ export const ZH_CN_PLAIN_MESSAGES = Object.freeze({
     ...AUTO_CARD_PLAIN,
     ...FILL_AUTOMATION_PLAIN,
     ...DIAGNOSTICS_PLAIN,
+    ...UI_REFRESH_PLAIN,
     'app.name': 'Amily2 优化助手',
     'app.extensionTitle': 'Amily2 优化中枢',
     'app.readyTitle': 'Amily2 插件已就绪',
@@ -257,6 +259,7 @@ export const ZH_CN_AMILY_OVERRIDES = Object.freeze({
     ...AUTO_CARD_TRADITIONAL,
     ...FILL_AUTOMATION_TRADITIONAL,
     ...DIAGNOSTICS_TRADITIONAL,
+    ...UI_REFRESH_TRADITIONAL,
     'app.name': 'Amily2号优化助手',
     'app.extensionTitle': 'Amily2号 优化中枢',
     'settings.iconTopbar': '驻扎顶栏',
@@ -342,6 +345,7 @@ export const EN_US_MESSAGES = Object.freeze({
     ...AUTO_CARD_EN,
     ...FILL_AUTOMATION_EN,
     ...DIAGNOSTICS_EN,
+    ...UI_REFRESH_EN,
     'app.name': 'Amily2 Assistant',
     'app.extensionTitle': 'Amily2 Control Center',
     'app.readyTitle': 'Amily2 is ready',

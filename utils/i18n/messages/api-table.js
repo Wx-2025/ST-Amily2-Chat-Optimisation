@@ -225,6 +225,9 @@ export const PLAIN = {
     "apiTableUi.table.deleteConfirm": "【最终警告】确定永久删除表格「{name}」吗？此操作不可逆！",
     "apiTableUi.table.firstRowAdded": "已添加第一行",
     "apiTableUi.table.chatToggle": "点击展开/收起",
+    "apiTableUi.table.routingTab": "按表分流",
+    "apiTableUi.table.routingCallout": "需要让总结表走渐进记忆、其余周边表走正文参考且不重复发送？",
+    "apiTableUi.table.routingOpen": "配置按表分流",
 };
 
 export const TRADITIONAL = {
@@ -460,4 +463,7 @@ export const EN = {
     "apiTableUi.table.deleteConfirm": "Final warning: permanently delete table \"{name}\"? This cannot be undone!",
     "apiTableUi.table.firstRowAdded": "First row added",
     "apiTableUi.table.chatToggle": "Expand or collapse",
+    "apiTableUi.table.routingTab": "Per-table routing",
+    "apiTableUi.table.routingCallout": "Want summary tables in Progressive Memory and side tables as Prompt reference without duplicate sending?",
+    "apiTableUi.table.routingOpen": "Configure per-table routing",
 };

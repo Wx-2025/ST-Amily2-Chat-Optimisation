@@ -33,6 +33,8 @@ import { getModuleAccessDecision } from '../utils/module-access-policy.js';
 import { refreshProgressiveMemorySourceOptions } from '../core/progressive-memory/bindings.js';
 import { refreshTimeRiverPanel } from '../core/time-river/bindings.js';
 import { getTimeRiverAccess } from '../core/time-river/auth.js';
+import { initFloatingDock, setFloatingDockEnabled, getFloatingDockEnabled } from './floating-dock.js';
+import { initRouterShell } from './router-shell.js';
 import { hasCombatType3Access } from '../core/combat/access-policy.js';
 import { refreshCombatPanel } from './combat-bindings.js';
 import { getSecurityAuditAccess } from '../core/security-audit/access-policy.js';
@@ -1584,6 +1586,25 @@ export function bindModalEvents() {
     if (colorContainer.length && !colorContainer.data("color-events-bound")) {
         loadAndApplyCustomColors(colorContainer);
 
+        colorContainer.on('change', '#amily2_home_layout', function() {
+            const layout = $(this).val() === 'legacy' ? 'legacy' : 'modern';
+            applyAndSaveHomeLayout(layout, colorContainer);
+        });
+
+        colorContainer.on('change', '#amily2_floating_dock_enabled', function() {
+            setFloatingDockEnabled($(this).is(':checked'));
+        });
+
+        colorContainer.on('click', '.am2-home-tab-btn', function() {
+            const tab = $(this).data('am2-tab-target') || 'core';
+            setActiveHomeTab(tab, colorContainer);
+        });
+
+        colorContainer.on('change', '#amily2_theme_preset', function() {
+            const preset = normalizeAmilyThemePreset($(this).val());
+            applyAndSaveThemePreset(preset);
+        });
+
         colorContainer.on('input', '#amily2_bg_color, #amily2_button_color, #amily2_text_color', function() {
             applyAndSaveColors(colorContainer);
         });
@@ -1692,7 +1713,104 @@ function applyAndSaveColors(container) {
     saveSettingsDebounced();
 }
 
+const VALID_AMILY_THEME_PRESETS = new Set(['graphite', 'frost', 'warm', 'classic']);
+const AMILY_THEME_PRESET_STORAGE_KEY = 'amily2_theme_preset';
+
+function normalizeAmilyThemePreset(value) {
+    return VALID_AMILY_THEME_PRESETS.has(value) ? value : 'graphite';
+}
+
+function applyThemePresetAttribute(preset) {
+    const normalized = normalizeAmilyThemePreset(preset);
+    if (normalized === 'classic') {
+        document.documentElement.removeAttribute('data-amily2-theme');
+    } else {
+        document.documentElement.setAttribute('data-amily2-theme', normalized);
+    }
+    return normalized;
+}
+
+function applyAndSaveThemePreset(preset) {
+    const normalized = applyThemePresetAttribute(preset);
+    try {
+        localStorage.setItem(AMILY_THEME_PRESET_STORAGE_KEY, normalized);
+    } catch {
+        // Ignore storage quota or privacy restrictions.
+    }
+    if (!extension_settings[extensionName]) {
+        extension_settings[extensionName] = {};
+    }
+    extension_settings[extensionName]['themePreset'] = normalized;
+    saveSettingsDebounced();
+}
+
+function applyHomeLayoutAttribute(layout, container) {
+    const normalized = layout === 'legacy' ? 'legacy' : 'modern';
+    document.documentElement.setAttribute('data-amily2-layout', normalized);
+    const root = container?.find?.('#amily2_chat_optimiser')?.[0] || document.getElementById('amily2_chat_optimiser');
+    if (root) {
+        root.setAttribute('data-amily2-layout', normalized);
+    }
+    return normalized;
+}
+
+function applyAndSaveHomeLayout(layout, container) {
+    const normalized = applyHomeLayoutAttribute(layout, container);
+    try {
+        localStorage.setItem('amily2_home_layout', normalized);
+    } catch {
+        // Ignore storage errors.
+    }
+    if (!extension_settings[extensionName]) {
+        extension_settings[extensionName] = {};
+    }
+    extension_settings[extensionName]['homeLayout'] = normalized;
+    saveSettingsDebounced();
+}
+
+function setActiveHomeTab(tab, container) {
+    const valid = new Set(['core', 'tools', 'system']);
+    const normalized = valid.has(tab) ? tab : 'core';
+    const root = container?.find?.('#amily2_chat_optimiser')?.[0] || document.getElementById('amily2_chat_optimiser');
+    if (root) {
+        root.setAttribute('data-amily2-active-tab', normalized);
+    }
+    const buttons = (container?.find ? container.find('.am2-home-tab-btn') : $('.am2-home-tab-btn'));
+    buttons.each(function() {
+        const active = $(this).data('am2-tab-target') === normalized;
+        $(this).toggleClass('is-active', active).attr('aria-selected', String(active));
+    });
+}
+
 function loadAndApplyCustomColors(container) {
+    let savedPreset = extension_settings[extensionName]?.themePreset;
+    if (!savedPreset) {
+        try {
+            savedPreset = localStorage.getItem(AMILY_THEME_PRESET_STORAGE_KEY);
+        } catch {
+            savedPreset = null;
+        }
+    }
+    const activePreset = applyThemePresetAttribute(savedPreset);
+    container.find('#amily2_theme_preset').val(activePreset);
+
+    let savedLayout = extension_settings[extensionName]?.homeLayout;
+    if (!savedLayout) {
+        try {
+            savedLayout = localStorage.getItem('amily2_home_layout');
+        } catch {
+            savedLayout = null;
+        }
+    }
+    const activeLayout = savedLayout === 'legacy' ? 'legacy' : 'modern';
+    applyHomeLayoutAttribute(activeLayout, container);
+    container.find('#amily2_home_layout').val(activeLayout);
+    initRouterShell();
+    setActiveHomeTab('core', container);
+
+    const dockEnabled = getFloatingDockEnabled();
+    container.find('#amily2_floating_dock_enabled').prop('checked', dockEnabled);
+    initFloatingDock();
     const savedColors = extension_settings[extensionName]?.customColors;
     if (savedColors) {
         container.find('#amily2_bg_color').val(savedColors['--amily2-bg-color']);
