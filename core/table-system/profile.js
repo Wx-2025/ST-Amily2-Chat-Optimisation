@@ -1,5 +1,6 @@
 import { deepClone, normalizeTableDatabaseState } from './infra/database-state.js';
 import { assertRecordRelationIdentities, normalizeRecordRelation, validateRecordRelationState } from './record-relations.js';
+import { createDefaultTableGroupRegistry, createUserTableGroup, isValidTableGroupId, TABLE_GROUP_IDS, TABLE_GROUP_LIMITS } from './table-groups.js';
 
 export const TABLE_PROFILE_FORMAT = 'amily2.table-profile';
 export const TABLE_PROFILE_SCHEMA_VERSION = 1;
@@ -34,7 +35,106 @@ export function createCharacterPortableTableProfile(tables, options = {}) {
     const userTables = Array.isArray(tables)
         ? tables.filter(table => !table?.owner || table.owner === 'user')
         : [];
-    return createTableProfile(userTables, options);
+    const selected = options.independentGroupId;
+    const included = selected ? userTables.filter(table => table.groupId === selected) : userTables;
+    const meta = { ...options.meta };
+    delete meta.cardGroups;
+    delete meta.groupTemplates;
+    const profile = createTableProfile(included, {
+        ...options, meta, views: selected ? [] : options.views,
+        templates: selected ? {} : options.templates,
+    });
+    const groups = (options.tableGroups?.groups || [])
+        .filter(group => group.kind === 'user' && !group.readOnly
+            && (selected ? group.id === selected : group.id.startsWith('user:'))
+            && included.some(table => table.groupId === group.id))
+        .map(({ id, label, description }) => ({
+            id, label: id === TABLE_GROUP_IDS.AMILY ? profile.name.slice(0, TABLE_GROUP_LIMITS.labelChars).trim() : label,
+            description: description || '',
+            templates: portableTemplates({ ...options.templates, ...options.groupTemplates?.[id] }),
+        }));
+    if (selected || groups.length) {
+        profile.meta.cardGroups = { mode: selected ? 'append' : 'initialize', groups };
+        assertCharacterGroups(profile);
+    }
+    return profile;
+}
+
+function portableTemplates(source) {
+    const templates = {};
+    for (const key of ['batchFillerRuleTemplate', 'batchFillerFlowTemplate', 'injectionFlowTemplate']) {
+        if (typeof source?.[key] === 'string') templates[key] = source[key];
+    }
+    return templates;
+}
+
+// Card IDs are references within the file, never grants to a local group.
+export function assertCharacterGroups(profile) {
+    const plan = profile.meta?.cardGroups;
+    if (plan === undefined) return;
+    const invalid = () => { throw new Error('INVALID_CHARACTER_TABLE_GROUP'); };
+    if (!['append', 'initialize'].includes(plan?.mode) || !Array.isArray(plan.groups)
+        || !plan.groups.length || plan.groups.length > profile.tables.length) invalid();
+    const ids = new Set();
+    for (const group of plan.groups) {
+        if (!isValidTableGroupId(group?.id) || ids.has(group.id)
+            || !(group.id.startsWith('user:') || (plan.mode === 'append' && group.id === TABLE_GROUP_IDS.AMILY))
+            || !validGroupText(group.label, TABLE_GROUP_LIMITS.labelChars) || !group.label
+            || !validGroupText(group.description, TABLE_GROUP_LIMITS.descriptionChars)
+            || !profile.tables.some(table => table.groupId === group.id)) invalid();
+        ids.add(group.id);
+    }
+    const targets = new Map(profile.tables.map(table => [table.id, table.groupId]));
+    for (const table of profile.tables) {
+        if ((plan.mode === 'append' || table.groupId.startsWith('user:')) && !ids.has(table.groupId)) invalid();
+        for (const column of table.columns) {
+            const target = column.recordRelation?.targetTableId ?? column.references?.tableId;
+            if (target !== undefined && targets.get(target) !== table.groupId) invalid();
+        }
+    }
+}
+
+function validGroupText(value, limit) {
+    return typeof value === 'string' && value === value.trim() && value.length <= limit && !/[\u0000-\u001f\u007f]/u.test(value);
+}
+
+/** Bind once, before the first snapshot. Keep existing local IDs, rows and prompts intact. */
+export function bindCharacterTableGroups(card, base = null) {
+    assertCharacterGroups(card);
+    const plan = card.meta.cardGroups;
+    if ((plan.mode === 'append') !== Boolean(base)) throw new Error('INVALID_CHARACTER_TABLE_BASE');
+    let registry = createDefaultTableGroupRegistry();
+    const localIds = new Map();
+    const groupTemplates = {};
+    for (const group of plan.groups) {
+        const created = createUserTableGroup(registry, {
+            label: group.label, description: group.description, aiAccess: 'none',
+        }, { expectedRevision: registry.revision });
+        registry = created.registry;
+        localIds.set(group.id, created.descriptor.id);
+        groupTemplates[created.descriptor.id] = portableTemplates(group.templates);
+    }
+    const incoming = createTableStateFromProfile(card);
+    if (base) {
+        // Identical templates (including default tables) can exist on both sides.
+        // Re-key the whole imported set so references never point into local data.
+        const ids = new Map(incoming.map((table, i) => [table.id,
+            'card.' + localIds.get(table.groupId).slice(5) + '.' + i]));
+        for (const table of incoming) {
+            table.id = ids.get(table.id);
+            for (const column of table.columns) {
+                if (column.references) column.references.tableId = ids.get(column.references.tableId);
+                if (column.recordRelation) column.recordRelation.targetTableId = ids.get(column.recordRelation.targetTableId);
+            }
+        }
+    }
+    for (const table of incoming) table.groupId = localIds.get(table.groupId) ?? table.groupId;
+    const tables = [...(base?.tables ?? []), ...incoming];
+    const source = base?.profile ?? card;
+    const meta = { ...source.meta, source: 'character', groupTemplates };
+    delete meta.cardGroups;
+    const profile = createTableProfile(tables, { ...source, meta });
+    return { tables, profile, tableGroups: registry };
 }
 
 /** Fill missing template fields once when a profile becomes a chat snapshot. */

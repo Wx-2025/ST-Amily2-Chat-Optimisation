@@ -709,18 +709,18 @@ export async function updateRow(tableIndex, rowIndex, data) {
     const tables = createMutationDraft();
     if (!tables || !tables[tableIndex]) {
         log(`AI指令错误：尝试在不存在的表格索引 ${tableIndex} 中操作。`, 'error');
-        return;
+        return false;
     }
     const table = tables[tableIndex];
     if (isDeletedRow(table, rowIndex)) {
         if (typeof toastr !== 'undefined') toastr.warning('请先恢复已软删除的记录。');
-        return;
+        return false;
     }
 
     if (rowIndex >= table.rows.length) {
         log(`AI指令意图更新不存在的行 (rowIndex: ${rowIndex})，已智能转换为在表格 [${table.name}] 末尾新增一行。`, 'warn');
-        await insertRow(tableIndex, data);
-        return;
+        const inserted = await insertRow(tableIndex, data);
+        return inserted !== false;
     }
 
     const row = table.rows[rowIndex];
@@ -734,11 +734,12 @@ export async function updateRow(tableIndex, rowIndex, data) {
     }
 
     invalidateSummaryCompactionOwnership(table, rowIndex, { reason: 'ui-row-update' });
-    if (!await acceptMutation(tables, '更新行')) return;
+    if (!await acceptMutation(tables, '更新行')) return false;
     highlightedColumns.forEach(colIndex => addHighlight(tableIndex, rowIndex, colIndex));
     markTableUpdated(tableIndex);
     dispatchTableUpdate(tableIndex);
     log(`AI 指令更新了表格 [${table.name}] 的第 ${rowIndex + 1} 行。`, 'info');
+    return true;
 }
 
 async function runTableClearMutation(action, operation) {

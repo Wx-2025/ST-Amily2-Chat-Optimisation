@@ -10,6 +10,7 @@ import { log } from './logger.js';
 import { renderTables } from '../../ui/table-bindings.js';
 import { updateOrInsertTableInChat } from '../../ui/message-table-renderer.js';
 import { getChatContextEpoch } from './infra/chat-scope.js';
+import { readChatTableState } from './infra/database-state.js';
 import { getActiveTableGroupId } from './table-group-selection.js';
 import { getModuleAccessDecision } from '../../utils/module-access-policy.js';
 
@@ -25,6 +26,10 @@ export function generateTableContent() {
     try {
         const tableGroupId = getActiveTableGroupId(getChatContextEpoch());
         if (!getModuleAccessDecision('Table').allowed) return '';
+        if (tableGroupId.startsWith('user:')) {
+            const group = readChatTableState(getContext())?.tableGroups.groups.find(item => item.id === tableGroupId);
+            if (group?.aiAccess !== 'profile') return '';
+        }
         const fillingMode = settings.filling_mode || 'main-api';
 
         if (fillingMode === 'secondary-api') {
@@ -41,7 +46,7 @@ export function generateTableContent() {
             }
         }
         else { 
-            const flowTemplate = getBatchFillerFlowTemplate();
+            const flowTemplate = getBatchFillerFlowTemplate(tableGroupId);
             const dataString = convertTablesToCsvString(tableGroupId, { excludeAutomation: true });
             if (flowTemplate && dataString.trim()) {
                 injectionContent = flowTemplate.replace('{{{Amily2TableData}}}', dataString);

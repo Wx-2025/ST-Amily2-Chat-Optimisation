@@ -6,9 +6,19 @@ import { extensionName } from "../utils/settings.js";
 import { isActiveChatContext } from "./utils/chat-context-state.js";
 import { callGenericPopup, POPUP_TYPE, POPUP_RESULT } from '/scripts/popup.js';
 import { loadBookFresh, withLoreLock, saveBookStrictUnlocked } from './lore-service.js';
-import { captureChatScope } from './table-system/infra/chat-scope.js';
+import { captureChatScope, chatScopesMatch } from './table-system/infra/chat-scope.js';
 import { t } from '../utils/i18n/index.js';
 import { createLegacyWorldbookSwitch, createLegacySwitchFetch, buildLegacySwitchPreview } from './historiography/legacy-worldbook-switch.js';
+import { LEGACY_SUMMARY_ARCHIVE_PREFIX } from './historiography/constants.js';
+import { chatLedgerIdentity } from './historiography/chat-ledger.js';
+import { activeSummaryEntries, isLegacySummaryArchive, isManagedSummary } from './historiography/chat-transfer.js';
+import { findActiveLegacyLedger, findActiveSegmentedManifest } from './historiography/segmented-ledger.js';
+import { parseLedgerForRefinement } from './historiography-ledger.js';
+import {
+    SCOPED_WORLDBOOK_MODE, isScopedWorldbookName, scopedWorldbookAlias,
+    scopedWorldbookName, scopedWorldbookOriginalName, scopedWorldbookTarget,
+} from './historiography/scoped-worldbook.js';
+import { loadWorldInfo as loadSummaryWorldInfo, resolveScopedWorldbookTarget } from './historiography/storage.js';
 
 
 document.addEventListener('amily-lorebook-created', (event) => {
@@ -19,7 +29,7 @@ document.addEventListener('amily-lorebook-created', (event) => {
 });
 
 
-export const LOREBOOK_PREFIX = "Amily2档案-";
+export const LOREBOOK_PREFIX = LEGACY_SUMMARY_ARCHIVE_PREFIX;
 export const DEDICATED_LOREBOOK_NAME = "Amily2号-国史馆";
 export const INTRODUCTORY_TEXT =
   "【Amily2号自动档案】\n此卷宗由Amily2号优化助手自动生成并维护，记录核心事件脉络。\n---\n";
@@ -283,11 +293,177 @@ export async function getOptimizationWorldbookContent() {
 }
 
 
-export async function getPlotOptimizedWorldbookContent(context, apiSettings, isConcurrent = false) {
+const getSummaryStorageMode = () => extension_settings[extensionName]?.historiographyStorageMode;
+
+export function isMemoryEntryChecked(entry, selections, defaultChecked) {
+    if (!selections || !Object.hasOwn(selections, entry.bookName)) return defaultChecked;
+    const uids = selections[entry.bookName];
+    if (!Array.isArray(uids)) return false;
+    const uid = entry.uid;
+    if (uids.includes(uid)) return true;
+    if (typeof uid === 'number') return uids.includes(String(uid));
+    const numericUid = Number(uid);
+    return String(numericUid) === uid && uids.includes(numericUid);
+}
+
+export async function resolveMemoryWorldbookSelection(context, selectedBooks, availableBooks = world_names) {
+    let target = null;
+    let summaryUnavailable = false;
+    if (getSummaryStorageMode() === SCOPED_WORLDBOOK_MODE) {
+        try {
+            target = await resolveScopedWorldbookTarget(context, availableBooks);
+        } catch (error) {
+            summaryUnavailable = true;
+            console.warn('[Amily2] 无法定位当前聊天总结:', error?.code || 'unavailable');
+        }
+    }
+    const books = Array.isArray(availableBooks) ? availableBooks : (world_names ?? []);
+    // The names remain useful to the picker while the chat group is unavailable.
+    if (summaryUnavailable) target = await scopedWorldbookTarget(context, books);
+    const original = scopedWorldbookOriginalName(target);
+    const alias = scopedWorldbookAlias(target);
+    const physical = scopedWorldbookName(target);
+    const summaryBookName = [original, physical].find(name => name && books.includes(name)) ?? null;
+    const isOwnBook = name => Boolean(name) && (name === alias || name === original || name === physical);
+    const saved = Array.isArray(selectedBooks) ? selectedBooks : [];
+    // One remove-only row also clears older settings that saved both names.
+    const missingSummaryBookName = summaryBookName ? null : saved.find(isOwnBook) ?? null;
+    const displayName = summaryBookName ?? missingSummaryBookName;
+    const normalize = names => [...new Set((Array.isArray(names) ? names : [])
+        .filter(Boolean).map(name => displayName && isOwnBook(name) ? displayName : name))];
+    const selected = normalize(saved);
+    const readableBooks = selected.filter(name => name !== missingSummaryBookName);
+    return { bookNames: normalize(books), selectedBooks: selected, readableBooks, summaryBookName, missingSummaryBookName, target, summaryUnavailable };
+}
+
+export async function readMemoryWorldbookEntries(context, { source, selectedBooks }) {
+    const mode = getSummaryStorageMode();
+    const scoped = mode === SCOPED_WORLDBOOK_MODE;
+    const scope = captureChatScope(context);
+    const identity = scoped ? chatLedgerIdentity(context) : null;
+    const isCurrent = () => {
+        if (getSummaryStorageMode() !== mode) return false;
+        if (!scoped) return true;
+        const current = getContext();
+        return chatScopesMatch(scope, captureChatScope(current)) && identity === chatLedgerIdentity(current);
+    };
+    if (!isCurrent()) return null;
+
+    let bookNames = Array.isArray(selectedBooks) ? selectedBooks : [];
+    if (source !== 'manual') {
+        const { primary, additional } = await safeCharLorebooks({ type: 'all' });
+        bookNames = [primary, ...(additional || [])];
+    }
+    const selection = await resolveMemoryWorldbookSelection(context, bookNames);
+    const entries = [];
+    let scopedBook = null;
+    for (const bookName of selection.readableBooks) {
+        if (!isCurrent()) return null;
+        if (selection.summaryUnavailable && bookName === selection.summaryBookName) {
+            scopedBook = { name: bookName, unavailable: true };
+        } else if (selection.target && bookName === selection.summaryBookName) {
+            try {
+                const book = await loadSummaryWorldInfo(selection.target);
+                const summaries = (await activeSummaryEntries(book)).filter(entry => typeof entry.content === 'string' && entry.content.trim());
+                const manifest = findActiveSegmentedManifest(book)?.manifest;
+                const legacy = manifest ? null : findActiveLegacyLedger(book);
+                const latestSegment = manifest?.segments?.reduce((latest, segment) =>
+                    segment.loaded && (!latest || segment.endFloor > latest.endFloor) ? segment : latest, null);
+                const latestUid = manifest?.tail.batches?.length ? manifest.tail.entryUid : latestSegment?.entryUid;
+                const latest = latestUid == null ? legacy?.entry : Object.entries(book.entries).find(([key, entry]) =>
+                    String(entry?.uid ?? key) === String(latestUid))?.[1];
+                const legacyProgress = legacy ? parseLedgerForRefinement(legacy.entry.content) : null;
+                const floor = manifest?.lastSummarizedFloor ?? (legacyProgress?.progressSeal ? legacyProgress.totalFloors : null);
+                scopedBook = { name: bookName, count: summaries.length, floor };
+                entries.push(...summaries.map(entry => ({
+                    ...entry, bookName, enabled: true, constant: true, scopedSummary: true, scopedLatest: entry === latest,
+                })));
+            } catch (error) {
+                if (!isCurrent()) return null;
+                scopedBook = { name: bookName, unavailable: true };
+                console.warn('[Amily2] 无法读取当前聊天总结:', error?.code || 'invalid-ledger');
+            }
+        }
+        if (isScopedWorldbookName(bookName) || !isCurrent()) continue;
+        const bookEntries = await safeLorebookEntries(bookName);
+        for (const entry of bookEntries || []) {
+            if (scoped && (isManagedSummary(entry) || isLegacySummaryArchive(entry))) continue;
+            entries.push({ ...entry, bookName });
+        }
+    }
+    return isCurrent() ? { entries, scopedBook, hasBooks: selection.readableBooks.length > 0, isCurrent } : null;
+}
+
+const memoryEntrySeparator = '\n\n---\n\n';
+
+function formatMemoryWorldbookEntry(entry) {
+    const keys = [...new Set([...(entry.key || []), ...(entry.keys || [])])].filter(Boolean).join('、');
+    const name = entry.comment || `Entry ${entry.uid}`;
+    return `【世界书条目：${name}。绿灯触发关键词：${keys}】\n内容：${entry.content}`;
+}
+
+export function packScopedWorldbookBlocks(blocks, report) {
+    // Reserve the newest summary first, then serialize in ledger order.
+    const latest = blocks.find(block => block.latest);
+    const priority = latest ? [latest, ...blocks.filter(block => block !== latest)] : blocks;
+    const included = new Set();
+    let length = 0;
+    let last = null;
+    for (const block of priority) {
+        // EJS can consume whitespace in the join following an entry.
+        const join = last ? (block.index > last.index ? last.separator : block.separator) : '';
+        const next = length + block.text.length + join.length;
+        if (report.limit !== null && next > report.limit) continue;
+        included.add(block);
+        length = next;
+        if (!last || block.index > last.index) last = block;
+    }
+    const selected = blocks.filter(block => included.has(block));
+    const summaryInserted = selected.filter(block => block.summary).length;
+    const total = report.inserted + report.omitted;
+    return {
+        included,
+        content: selected.map(block => block.text + (block === last ? '' : block.separator)).join(''),
+        report: {
+            ...report, status: selected.length ? 'included' : total ? 'budget' : report.status,
+            inserted: selected.length, omitted: total - selected.length, summaryInserted,
+            summaryOmitted: report.summaryInserted + report.summaryOmitted - summaryInserted,
+        },
+    };
+}
+
+function packScopedWorldbook(entries, report) {
+    const blocks = entries.map((entry, index) => ({
+        index, text: formatMemoryWorldbookEntry(entry), bodyLength: entry.content.length, separator: memoryEntrySeparator,
+        summary: entry.scopedSummary === true, latest: entry.scopedLatest === true,
+    }));
+    const packed = packScopedWorldbookBlocks(blocks, {
+        ...report, omitted: blocks.length, summaryOmitted: blocks.filter(block => block.summary).length,
+    });
+    // The main EJS request alone may also evaluate an oversized latest template that could shrink.
+    const ejsBlocks = blocks.filter(block => packed.included.has(block) || (report.limit > 0 && block.latest
+        && block.text.includes('<%') && block.text.match(/<%/g).length === (block.text.match(/%>/g) || []).length));
+    if (!ejsBlocks.some(block => block.text.includes('<%'))) return { content: packed.content, report: packed.report };
+    // Consecutive skipped literals share a position in EJS. Their text stays out of the template.
+    const staticGaps = [];
+    if (report.limit > 0 && packed.report.omitted) {
+        let next = 0;
+        for (const block of blocks) {
+            if (block === ejsBlocks[next]) next++;
+            else if (block.text.trimEnd().length <= report.limit && !block.text.includes('<%')) {
+                (staticGaps[next] ??= []).push(block);
+            }
+        }
+    }
+    return { content: packed.content, report: packed.report, ejsBlocks, staticGaps };
+}
+
+export async function getPlotOptimizedWorldbookPlan(context, apiSettings, isConcurrent = false) {
     const panel = $('#amily2_plot_optimization_panel');
     let liveSettings = {};
 
-    const isPanelReady = panel.length > 0 && panel.find('#amily2_opt_worldbook_entry_list_container input[type="checkbox"]').length > 0;
+    const scoped = getSummaryStorageMode() === SCOPED_WORLDBOOK_MODE;
+    const isPanelReady = !scoped && panel.length > 0 && panel.find('#amily2_opt_worldbook_entry_list_container input[type="checkbox"]').length > 0;
 
     if (isConcurrent) {
         // This is a concurrent call, force use of passed apiSettings
@@ -333,63 +509,68 @@ export async function getPlotOptimizedWorldbookContent(context, apiSettings, isC
         liveSettings.enabledWorldbookEntries = enabledEntries;
     } else {
         // Fallback for main call when panel is not ready.
-        if (panel.length > 0) {
+        if (!scoped && panel.length > 0) {
             console.warn('[剧情优化大师] 检测到UI面板但内容未完全加载，回退到使用已保存的设置。');
-        } else {
+        } else if (!scoped) {
             console.warn('[剧情优化大师] 未找到设置面板，世界书功能将使用已保存的设置。');
         }
-        
+
+        // The new mode resolves before-generation settings from the active card,
+        // even while the UI is still showing a previously opened chat.
+        const cardSettings = scoped ? characters[context?.characterId]?.data?.extensions?.[extensionName] : null;
         liveSettings = {
             worldbookEnabled: apiSettings.plotOpt_worldbookEnabled,
             newMemoryLogicEnabled: apiSettings.plotOpt_newMemoryLogicEnabled,
-            worldbookSource: apiSettings.plotOpt_worldbookSource || 'character',
-            selectedWorldbooks: apiSettings.plotOpt_selectedWorldbooks,
-            autoSelectWorldbooks: apiSettings.plotOpt_autoSelectWorldbooks || [],
+            worldbookSource: cardSettings?.plotOpt_worldbookSource ?? (apiSettings.plotOpt_worldbookSource || 'character'),
+            selectedWorldbooks: cardSettings?.plotOpt_selectedWorldbooks ?? apiSettings.plotOpt_selectedWorldbooks,
+            autoSelectWorldbooks: cardSettings?.plotOpt_autoSelectWorldbooks ?? apiSettings.plotOpt_autoSelectWorldbooks ?? [],
             worldbookCharLimit: apiSettings.plotOpt_worldbookCharLimit,
             contextLimit: apiSettings.plotOpt_contextLimit ?? apiSettings.plotOpt_contextTurnCount ?? 5,
-            enabledWorldbookEntries: apiSettings.plotOpt_enabledWorldbookEntries,
+            enabledWorldbookEntries: cardSettings?.plotOpt_enabledWorldbookEntries ?? apiSettings.plotOpt_enabledWorldbookEntries,
         };
     }
 
+    const limit = liveSettings.worldbookCharLimit;
+    const numericLimit = scoped && limit != null ? Number(limit) : NaN;
+    const report = scoped ? {
+        status: 'empty', summaryStatus: null, floor: null,
+        inserted: 0, omitted: 0, summaryInserted: 0, summaryOmitted: 0,
+        limit: Number.isFinite(numericLimit) ? Math.max(0, Math.trunc(numericLimit)) : null,
+    } : null;
+    const result = (content = '') => ({ content, report });
     if (!liveSettings.worldbookEnabled) {
-        return '';
+        if (report) report.status = 'disabled';
+        return result();
     }
 
     if (!context) {
         console.warn('[剧情优化大师] context 未提供，无法获取世界书内容。');
-        return '';
+        if (report) report.status = 'unavailable';
+        return result();
     }
 
     try {
-        let bookNames = [];
-        
-        if (liveSettings.worldbookSource === 'manual') {
-            bookNames = liveSettings.selectedWorldbooks;
-            if (bookNames.length === 0) return '';
-        } else {
-            const charLorebooks = await safeCharLorebooks({ type: 'all' });
-            if (charLorebooks.primary) bookNames.push(charLorebooks.primary);
-            if (charLorebooks.additional?.length) bookNames.push(...charLorebooks.additional);
-            if (bookNames.length === 0) return '';
+        const read = await readMemoryWorldbookEntries(context, {
+            source: liveSettings.worldbookSource, selectedBooks: liveSettings.selectedWorldbooks,
+        });
+        if (!read?.isCurrent()) {
+            if (report) report.status = 'unavailable';
+            return result();
         }
-
-        let allEntries = [];
-        for (const bookName of bookNames) {
-            if (bookName) {
-                const entries = await safeLorebookEntries(bookName);
-                if (entries?.length) {
-                    entries.forEach(entry => allEntries.push({ ...entry, bookName }));
-                }
-            }
+        if (report) {
+            const summary = read.scopedBook;
+            report.summaryStatus = !summary ? 'unselected' : summary.unavailable ? 'unavailable' : summary.count ? 'ready' : 'empty';
+            report.floor = summary?.floor ?? null;
+            if (summary?.unavailable) report.status = 'unavailable';
         }
-
-        if (allEntries.length === 0) return '';
+        if (!read.entries.length) return result();
         
         const enabledEntriesMap = liveSettings.enabledWorldbookEntries; // Can be null for concurrent
         const autoSelectedBooks = liveSettings.autoSelectWorldbooks || [];
 
-        const userEnabledEntries = allEntries.filter(entry => {
+        const userEnabledEntries = read.entries.filter(entry => {
             if (!entry.enabled) return false;
+            if (entry.scopedSummary) return true;
 
             // New Memory Logic
             if (liveSettings.newMemoryLogicEnabled) {
@@ -428,9 +609,8 @@ export async function getPlotOptimizedWorldbookContent(context, apiSettings, isC
             }
 
             // For main calls with manual entry selection
-            if (enabledEntriesMap) {
-                const bookConfig = enabledEntriesMap[entry.bookName];
-                const isChecked = (bookConfig ? (bookConfig.includes(entry.uid) || bookConfig.includes(String(entry.uid))) : false);
+            if (scoped || enabledEntriesMap) {
+                const isChecked = isMemoryEntryChecked(entry, enabledEntriesMap, scoped);
                 
                 if (isChecked) {
                     entry.constant = true; // Force as constant if checked in UI
@@ -443,7 +623,7 @@ export async function getPlotOptimizedWorldbookContent(context, apiSettings, isC
             return false;
         });
 
-        if (userEnabledEntries.length === 0) return '';
+        if (userEnabledEntries.length === 0) return result();
         
         let messagesToScan = context.chat;
         if (liveSettings.contextLimit > 0) {
@@ -482,12 +662,13 @@ export async function getPlotOptimizedWorldbookContent(context, apiSettings, isC
 
         const finalEntries = Array.from(triggeredEntries);
         
-        // 排序：索引内容（常驻且防递归） > 触发的条目 > 其他常驻
+        // 当前聊天总结优先，其余条目沿用索引、触发、常驻的顺序。
         finalEntries.sort((a, b) => {
             const isIndex = (e) => e.constant && e.prevent_recursion;
             const isTriggered = (e) => !e.constant;
             
             const getPriority = (e) => {
+                if (e.scopedSummary) return 0;
                 if (isIndex(e)) return 1;
                 if (isTriggered(e)) return 2;
                 return 3; // 其他常驻
@@ -496,34 +677,49 @@ export async function getPlotOptimizedWorldbookContent(context, apiSettings, isC
             return getPriority(a) - getPriority(b);
         });
 
-        const finalContent = finalEntries.map(entry => {
-            const keys = [...new Set([...(entry.key || []), ...(entry.keys || [])])].filter(Boolean).join('、');
-            const displayName = entry.comment || `Entry ${entry.uid}`;
-            return `【世界书条目：${displayName}。绿灯触发关键词：${keys}】\n内容：${entry.content}`;
-        }).filter(Boolean);
-        if (finalContent.length === 0) return '';
-
-        const combinedContent = finalContent.join('\n\n---\n\n');
-        
-        const limit = liveSettings.worldbookCharLimit;
-        if (combinedContent.length > limit) {
-            console.log(`[剧情优化大师] 世界书内容 (${combinedContent.length} chars) 超出限制 (${limit} chars)，将被截断。`);
-            return combinedContent.substring(0, limit);
+        if (report?.summaryStatus === 'ready') {
+            return packScopedWorldbook(finalEntries.filter(entry => typeof entry.content === 'string' && entry.content.trim()), report);
         }
 
-        return combinedContent;
+        const finalContent = finalEntries.map(formatMemoryWorldbookEntry).filter(Boolean);
+        if (finalContent.length === 0) return result();
+
+        const combinedContent = finalContent.join(memoryEntrySeparator);
+        
+        const truncated = combinedContent.length > limit;
+        const content = truncated ? combinedContent.substring(0, limit) : combinedContent;
+        if (truncated) {
+            console.log(`[剧情优化大师] 世界书内容 (${combinedContent.length} chars) 超出限制 (${limit} chars)，将被截断。`);
+        }
+        if (report) {
+            // A partial ordinary entry still contributes text to the request.
+            let start = 0;
+            for (const block of finalContent) {
+                if (start >= content.length) break;
+                report.inserted++;
+                start += block.length + memoryEntrySeparator.length;
+            }
+            report.omitted = finalContent.length - report.inserted;
+            report.status = truncated ? 'budget' : 'included';
+        }
+        return result(content);
 
     } catch (error) {
         console.error(`[剧情优化大师] 处理世界书逻辑时出错:`, error);
-        return '';
+        if (report) report.status = 'unavailable';
+        return result();
     }
 }
 
+export async function getPlotOptimizedWorldbookContent(context, apiSettings, isConcurrent = false) {
+    return (await getPlotOptimizedWorldbookPlan(context, apiSettings, isConcurrent)).content;
+}
 
 let legacyWorldbookChatEpoch = 0;
 eventSource.on(event_types.CHAT_CHANGED, () => { legacyWorldbookChatEpoch += 1; });
 
 function legacyWorldbookScope() {
+    if (getSummaryStorageMode() === SCOPED_WORLDBOOK_MODE) return null;
     const context = getContext();
     if (!context || context.characterId == null || context.characterId === ''
         || (context.groupId != null && context.groupId !== '')) return null;

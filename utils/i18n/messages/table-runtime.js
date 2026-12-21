@@ -219,6 +219,8 @@ const messages = [
     ['profile.snapshotSource', '聊天快照（初始来源：{source}）', 'Chat snapshot (initial source: {source})'],
     ['profile.snapshot', '聊天快照', 'Chat snapshot'],
     ['profile.characterPending', '角色卡档案（尚未生成聊天快照）', 'Character profile (no chat snapshot yet)'],
+    ['profile.groupRequired', '请选择有表格的可编辑用户组。', 'Select an editable user group containing tables.'],
+    ['profile.groupConfirm', '覆盖当前角色卡的表格档案？仅写入「{group}」的表结构和已保存模板，不含行数据。新聊天保留本地表格，另建独立组；AI 访问和自动填表默认关闭。已有聊天不变。', 'Overwrite the card profile with just the schemas and saved templates of “{group}”, without rows? New chats keep local tables and add a separate group with AI access and auto-fill off. Existing chats stay unchanged.'],
     ['profile.builtinProfile', '内置默认档案', 'Built-in default profile'],
     ['profile.singleOnly', '当前不是单角色聊天，不能写入角色卡表格档案。', 'A table profile can only be written in a single-character chat.'],
     ['profile.importSwitched', '角色卡或聊天已切换，本次导入不会写入任何角色卡。', 'The character or chat changed. This import will not write to any character card.'],

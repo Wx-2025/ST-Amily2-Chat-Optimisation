@@ -59,8 +59,8 @@ export async function reorganizeTableContent(selectedTableIndices, options = {})
             { role: 'system', content: generateRandomSeed() }
         ];
 
-        const ruleTemplate = getBatchFillerRuleTemplate();
-        const flowTemplate = getBatchFillerFlowTemplate();
+        const ruleTemplate = getBatchFillerRuleTemplate(requestLease.tableGroupId);
+        const flowTemplate = getBatchFillerFlowTemplate(requestLease.tableGroupId);
         const finalFlowPrompt = flowTemplate.replace('{{{Amily2TableData}}}', currentTableDataString);
 
         let promptCounter = 0; 

@@ -6,7 +6,7 @@ import { extractContentByTag, replaceContentByTag, extractFullTagBlock } from '.
 import { isGoogleEndpoint, convertToGoogleRequest, parseGoogleResponse, buildGoogleApiUrl, buildPlotOptimizationGoogleRequest, parsePlotOptimizationGoogleResponse } from './utils/googleAdapter.js';
 import { applyExclusionRules, extractBlocksByTags } from './utils/rag-tag-extractor.js';
 import {
-  getCombinedWorldbookContent, getPlotOptimizedWorldbookContent, getOptimizationWorldbookContent,
+  getCombinedWorldbookContent, getPlotOptimizedWorldbookPlan, getOptimizationWorldbookContent, packScopedWorldbookBlocks,
 } from "./lore.js";
 import { getBatchFillerFlowTemplate, convertAiFillableTablesToCsvString, updateTableFromText } from './table-system/manager.js';
 import { renderTables } from '../ui/table-bindings.js';
@@ -21,7 +21,8 @@ import {
     captureTableFillRequestLease,
     isTableFillRequestLeaseError,
 } from './table-system/infra/persistence-scope.js';
-import { getChatContextEpoch } from './table-system/infra/chat-scope.js';
+import { captureChatScope, chatScopesMatch, getChatContextEpoch } from './table-system/infra/chat-scope.js';
+import { SCOPED_WORLDBOOK_MODE } from './historiography/scoped-worldbook.js';
 import { getActiveTableGroupId } from './table-system/table-group-selection.js';
 import { readChatTableState } from './table-system/infra/database-state.js';
 import { isTableGroupAutomaticFillEnabled } from './table-system/table-group-fill-settings.js';
@@ -141,7 +142,7 @@ export async function processOptimization(latestMessage, previousMessages) {
                         break;
                     case 'fillingMode':
                         if (isOptimizationEnabled && automaticTableFillEnabled) {
-                            const flowTemplate = getBatchFillerFlowTemplate();
+                            const flowTemplate = getBatchFillerFlowTemplate(requestLease.tableGroupId);
                             const tableData = convertAiFillableTablesToCsvString(
                                 requestLease.tableGroupId,
                                 { excludeAutomation: true },
@@ -226,7 +227,180 @@ export async function processOptimization(latestMessage, previousMessages) {
 }
 
 
-async function buildPlotOptimizationMessages(mainPrompt, systemPrompt, worldbookContent, tableContent, history, currentUserMessage, promptType = 'plot_optimization') {
+function omitWorldbookEntries(report, status) {
+    return {
+        ...report, status,
+        inserted: 0, omitted: report.inserted + report.omitted,
+        summaryInserted: 0, summaryOmitted: report.summaryInserted + report.summaryOmitted,
+    };
+}
+
+function markWorldbookEntriesForEjs(blocks, staticGaps = []) {
+    if (!blocks?.length) return null;
+    const original = blocks.map((block, index) => block.text + (index < blocks.length - 1 ? block.separator : '')).join('');
+    // IDs and delimiters use only absent, single-code-unit noncharacters. Even a cut ID can be removed.
+    let markers = '';
+    for (let code = 0xfdd0; code <= 0xfdef && markers.length < 3; code++) {
+        const marker = String.fromCharCode(code);
+        if (!original.includes(marker)) markers += marker;
+    }
+    if (markers.length < 3) return null;
+    const [anchor, zero, one] = markers;
+    const tag = id => anchor + id.toString(2).replace(/[01]/g, bit => bit === '0' ? zero : one) + anchor;
+    const ids = blocks.map((_, index) => [tag(3 * index), tag(3 * index + 1), tag(3 * index + 2)]);
+    const gapByTag = new Map();
+    const gapTags = staticGaps.map((_, index) => {
+        const id = tag(3 * blocks.length + index);
+        gapByTag.set(id, index);
+        return id;
+    });
+    const trailingGap = gapTags[blocks.length] ?? '';
+    const source = blocks.map((block, index) => {
+        const [start, body, end] = ids[index];
+        const header = block.text.length - block.bodyLength;
+        const hasNext = index < blocks.length - 1;
+        const join = hasNext || trailingGap ? block.separator : '';
+        const visibleJoin = join.trimStart();
+        // Keep the separator's leading newline next to -%> for the host to consume.
+        return (gapTags[index] ?? '') + start + block.text.slice(0, header) + body + block.text.slice(header)
+            + join.slice(0, join.length - visibleJoin.length) + end + (hasNext ? visibleJoin : '');
+    }).join('') + trailingGap;
+    return {
+        original, source,
+        read(compiled) {
+            const tagPattern = new RegExp('(' + anchor + '[' + zero + one + ']+' + anchor + ')', 'gu');
+            const raw = compiled.split(tagPattern);
+            const residue = new RegExp('[' + markers + ']', 'gu');
+            const pieces = [raw[0]];
+            const clean = [raw[0].replace(residue, '')];
+            let offset = clean[0].length;
+            const positions = new Map();
+            const witnessed = new Map();
+            for (let i = 1; i < raw.length; i += 2) {
+                const id = raw[i];
+                const literal = raw[i + 1];
+                const index = gapByTag.get(id);
+                if (index == null) {
+                    positions.set(id, positions.has(id) ? -1 : pieces.length);
+                    pieces.push(id, literal);
+                } else {
+                    const trailing = index === blocks.length;
+                    const neighbor = trailing ? ids[index - 1][2] : ids[index][0];
+                    const adjacent = trailing ? i + 2 === raw.length && !raw[i - 1] && raw[i - 2] === neighbor : raw[i + 2] === neighbor;
+                    const valid = !witnessed.has(index) && !literal && adjacent;
+                    witnessed.set(index, valid ? { offset, trailing, neighbor, blocks: staticGaps[index] } : null);
+                    pieces[pieces.length - 1] += literal;
+                }
+                const text = literal.replace(residue, '');
+                clean.push(text);
+                offset += text.length;
+            }
+            const gaps = [...witnessed.values()].filter(gap => gap && positions.get(gap.neighbor) >= 0);
+            const partial = new RegExp('[' + markers + ']', 'u');
+            let exact = gaps.length === witnessed.size && !pieces[0] && pieces.length === 6 * blocks.length + 1;
+            const rendered = [];
+            blocks.forEach((block, index) => {
+                const [start, body, end] = ids[index];
+                const pos = positions.get(start);
+                if (pos == null || pos < 0 || positions.get(body) !== pos + 2 || positions.get(end) !== pos + 4
+                    || partial.test(pieces[pos + 1]) || partial.test(pieces[pos + 3])) {
+                    exact = false;
+                    return;
+                }
+                const heading = pieces[pos + 1];
+                const contents = pieces[pos + 3];
+                const following = pieces[pos + 5];
+                const expectedJoin = index < blocks.length - 1 ? block.separator.trimStart() : '';
+                if (pos !== 6 * index + 1 || following !== expectedJoin) exact = false;
+                if (!contents.trim()) return;
+                const whole = heading + contents;
+                const text = whole.trimEnd();
+                const join = index === blocks.length - 1 && trailingGap ? block.separator.trimStart() : following;
+                const separator = following === expectedJoin ? whole.slice(text.length) + join : block.separator;
+                rendered.push({ ...block, text, separator });
+            });
+            if (gaps.length) {
+                for (const gap of gaps) {
+                    for (const block of gap.blocks) {
+                        const text = block.text.trimEnd();
+                        rendered.push({ ...block, text, separator: block.text.slice(text.length) + block.separator });
+                    }
+                }
+                rendered.sort((a, b) => a.index - b.index);
+            }
+            return { exact, blocks: rendered, content: clean.join(''), gaps };
+        },
+    };
+}
+
+function insertStaticAtRenderedGaps(content, gaps, limit) {
+    if (!gaps?.length) return content;
+    // Keep the entire fitting EJS output, including fragments that span original entries.
+    const lastContent = content.trimEnd().length;
+    const parts = [];
+    let cursor = 0;
+    let prefixLength = 0;
+    const append = text => {
+        parts.push(text);
+        prefixLength += prefixLength ? text.length : text.trimStart().length;
+    };
+    for (const { offset, trailing, blocks } of gaps) {
+        append(content.slice(cursor, offset));
+        cursor = offset;
+        const suffixLength = Math.max(0, lastContent - offset);
+        let join = trailing && prefixLength ? blocks[0].separator.trimStart() : '';
+        for (const block of blocks) {
+            const addition = join + block.text + (suffixLength ? block.separator : '');
+            const visible = prefixLength ? addition : addition.trimStart();
+            const length = prefixLength + (suffixLength ? visible.length + suffixLength : visible.trimEnd().length);
+            if (limit != null && length > limit) continue;
+            append(addition);
+            join = suffixLength ? '' : block.separator;
+        }
+    }
+    parts.push(content.slice(cursor));
+    return parts.join('');
+}
+
+function applyCompiledWorldbook(worldbook, result, tracked) {
+    const report = worldbook.report;
+    const grouped = report?.summaryStatus === 'ready';
+    if (typeof result !== 'string') {
+        if (!tracked) return;
+        result = '';
+    }
+    if (!grouped && !result) return;
+    const rendered = tracked?.read(result);
+    const content = rendered?.content ?? result;
+    const overflow = grouped && report.limit != null && content.trim().length > report.limit;
+    if (rendered?.exact || overflow) {
+        // If EJS removed or duplicated a boundary, only uniquely identified complete entries can be recovered.
+        const packed = packScopedWorldbookBlocks(rendered?.blocks ?? [], report);
+        worldbook.content = packed.content;
+        worldbook.report = packed.report;
+        if (rendered?.exact && !rendered.blocks.length && !overflow) worldbook.report.status = 'transformed';
+        return;
+    }
+    worldbook.transformed = Boolean(tracked) || content.trim() !== worldbook.content.trim();
+    worldbook.transformedSummary = tracked
+        ? worldbook.ejsBlocks.some(block => block.summary) || rendered.gaps.some(gap => gap.blocks.some(block => block.summary))
+        : Boolean(report?.summaryInserted);
+    worldbook.content = insertStaticAtRenderedGaps(content, rendered?.gaps, report?.limit);
+}
+
+function publishMemoryWorldbookRequest(route, scope, report) {
+    if (!report || !scope.chatId) return;
+    const detail = Object.freeze({ route, scope, report: Object.freeze(report) });
+    // The request has started. Recheck the view before delivering the event.
+    queueMicrotask(() => {
+        if (extension_settings[extensionName]?.historiographyStorageMode === SCOPED_WORLDBOOK_MODE
+            && chatScopesMatch(scope, captureChatScope(getContext()))) {
+            document.dispatchEvent(new CustomEvent('amily2:memory-worldbook-request', { detail }));
+        }
+    });
+}
+
+async function buildPlotOptimizationMessages(mainPrompt, systemPrompt, worldbook, tableContent, history, currentUserMessage, promptType = 'plot_optimization') {
     const settings = extension_settings[extensionName];
     const presetPrompts = await getPresetPrompts(promptType);
     const messages = [
@@ -235,6 +409,8 @@ async function buildPlotOptimizationMessages(mainPrompt, systemPrompt, worldbook
 
     const order = getMixedOrder(promptType) || [];
     let promptCounter = 0;
+    let hasWorldbookSlot = false;
+    const worldbookText = worldbook.content.trim();
     
     for (const item of order) {
         if (item.type === 'prompt') {
@@ -255,8 +431,9 @@ async function buildPlotOptimizationMessages(mainPrompt, systemPrompt, worldbook
                     }
                     break;
                 case 'worldbook':
-                    if (worldbookContent.trim()) {
-                        messages.push({ role: "user", content: `<世界书内容>\n${worldbookContent.trim()}</世界书内容>` });
+                    hasWorldbookSlot = true;
+                    if (worldbookText) {
+                        messages.push({ role: "user", content: `<世界书内容>\n${worldbookText}</世界书内容>` });
                     }
                     break;
                 case 'tableEnabled':
@@ -275,7 +452,19 @@ async function buildPlotOptimizationMessages(mainPrompt, systemPrompt, worldbook
             }
         }
     }
-    return messages;
+    let report = worldbook.report;
+    if (report && !hasWorldbookSlot && report.status !== 'disabled') {
+        report = omitWorldbookEntries(report, 'missing-preset');
+    } else if (report && worldbook.transformed) {
+        // EJS may join, remove or duplicate complete entries. Record the assembled
+        // block and leave counts unknown when its output has changed boundaries.
+        report = worldbookText ? {
+            ...report, status: 'transformed',
+            inserted: null, omitted: null, summaryInserted: worldbook.transformedSummary ? null : 0,
+            summaryOmitted: worldbook.transformedSummary ? null : report.summaryOmitted,
+        } : omitWorldbookEntries(report, 'transformed');
+    }
+    return { messages, report };
 }
 
 export async function processPlotOptimization(currentUserMessage, contextMessages, cancellationState = { isCancelled: false }, onProgress = () => {}) {
@@ -306,6 +495,34 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
         // task before any prompt preparation so an A -> B chat switch or table
         // replacement can only discard A's response.
         const requestLease = captureTableFillRequestLease(context);
+        const requestScope = captureChatScope(context);
+        const storageMode = settings.historiographyStorageMode;
+        const assertSummaryScope = () => {
+            const currentMode = extension_settings[extensionName]?.historiographyStorageMode;
+            if ((storageMode === SCOPED_WORLDBOOK_MODE || currentMode === SCOPED_WORLDBOOK_MODE)
+                && (currentMode !== storageMode || !chatScopesMatch(requestScope, captureChatScope(getContext())))) {
+                throw Object.assign(new Error('The scoped summary request no longer belongs to the active chat.'),
+                    { code: 'HISTORIOGRAPHY_SCOPED_REQUEST_CHANGED' });
+            }
+        };
+        const assertRequestCurrent = () => {
+            assertTableFillRequestLease(requestLease, getContext());
+            assertSummaryScope();
+        };
+        const assertTransport = () => {
+            if (cancellationState.isCancelled) {
+                throw new DOMException('The plot optimization request was cancelled.', 'AbortError');
+            }
+            try {
+                assertRequestCurrent();
+            } catch (cause) {
+                throw Object.assign(new Error(cause.message, { cause }), { name: 'AbortError', code: cause.code });
+            }
+        };
+        const requestOptions = (route, report) => ({
+            assertTransport,
+            onDispatch: () => publishMemoryWorldbookRequest(route, requestScope, report),
+        });
         const userName = context.name1 || '用户';
         const charName = context.name2 || '角色';
 
@@ -326,7 +543,7 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
         onProgress(getRandomText(['正在进行情感光谱分析...', '正在解析情绪波动频率...', '正在捕捉微表情信号...']), true);
 
         onProgress(getRandomText(['正在检索核心记忆碎片...', '正在唤醒沉睡的过往...', '正在回溯时间线...']), false);
-        let worldbookContent = await getPlotOptimizedWorldbookContent(context, settings, false); // Explicitly mark as not concurrent
+        const worldbook = await getPlotOptimizedWorldbookPlan(context, settings);
         onProgress(getRandomText(['正在检索核心记忆碎片...', '正在唤醒沉睡的过往...', '正在回溯时间线...']), true);
 
         // --- EJS 預處理（劇情優化專用）---
@@ -334,7 +551,8 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
         try {
             if (settings.plotOpt_ejsEnabled !== false && globalThis.EjsTemplate?.evalTemplate && globalThis.EjsTemplate?.prepareContext) {
                 const safeUser = (userMessageContent ?? '').toString();
-                const safeWorld = (worldbookContent ?? '').toString();
+                const tracked = markWorldbookEntriesForEjs(worldbook.ejsBlocks, worldbook.staticGaps);
+                const safeWorld = tracked?.original ?? worldbook.content;
                 const hasEjsUser = /<%[=_\-]?/.test(safeUser);
                 const hasEjsWorld = /<%[=_\-]?/.test(safeWorld);
                 const openTagRegex = /<%[=_\-]?/g;
@@ -366,10 +584,8 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
 
                     try {
                         if (balancedWorld) {
-                            const compiledWorld = await globalThis.EjsTemplate.evalTemplate(safeWorld, env, { _with: true });
-                            if (typeof compiledWorld === 'string' && compiledWorld.length > 0) {
-                                worldbookContent = compiledWorld;
-                            }
+                            const result = await globalThis.EjsTemplate.evalTemplate(tracked?.source ?? safeWorld, env, { _with: true });
+                            applyCompiledWorldbook(worldbook, result, tracked);
                         } else if (hasEjsWorld) {
                             console.warn('[ST-Amily2-Chat-Optimisation][PlotOpt] 检测到未闭合的 EJS 标签（世界书），已跳过预处理。');
                         }
@@ -497,7 +713,9 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
             const mainTableContent = tableEnabledValue === 'main' ? tableContent : '';
             const concurrentTableContent = tableEnabledValue === 'concurrent' ? tableContent : '';
 
-            const mainMessages = await buildPlotOptimizationMessages(mainPrompt, systemPrompt, worldbookContent, mainTableContent, history, currentUserMessage);
+            const { messages: mainMessages, report: mainReport } = await buildPlotOptimizationMessages(
+                mainPrompt, systemPrompt, worldbook, mainTableContent, history, currentUserMessage,
+            );
             onProgress(getRandomText(['正在编织思维导图 (LLM-A)...', '正在重构对话上下文 (LLM-A)...']), true);
             
             console.groupCollapsed(`[${extensionName}] 发送给主AI的最终请求内容`);
@@ -508,9 +726,11 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
             onProgress(getRandomText(['正在检索辅助记忆 (LLM-B)...', '正在扫描平行世界线 (LLM-B)...']), false);
 
             onProgress(getRandomText(['正在与核心意识同步 (LLM-A)...', '正在等待灵魂共鸣 (LLM-A)...']), false);
-            assertTableFillRequestLease(requestLease, getContext());
-            const promise1 = callAI(mainMessages, { slot: 'plotOpt' }).then(res => {
-                assertTableFillRequestLease(requestLease, getContext());
+            assertRequestCurrent();
+            if (cancellationState.isCancelled) return null;
+            const mainOptions = { slot: 'plotOpt', ...requestOptions('main', mainReport) };
+            const promise1 = callAI(mainMessages, mainOptions).then(res => {
+                assertRequestCurrent();
                 onProgress(getRandomText(['正在与核心意识同步 (LLM-A)...', '正在等待灵魂共鸣 (LLM-A)...']), true);
                 return res;
             });
@@ -525,7 +745,7 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
                 plotOpt_autoSelectWorldbooks: settings.plotOpt_concurrentAutoSelectWorldbooks,
                 plotOpt_worldbookCharLimit: settings.plotOpt_concurrentWorldbookCharLimit,
             };
-            const concurrentWorldbookContent = await getPlotOptimizedWorldbookContent(context, concurrentApiSettings, true); // Explicitly mark as concurrent
+            const concurrentWorldbook = await getPlotOptimizedWorldbookPlan(context, concurrentApiSettings, true);
             onProgress(getRandomText(['正在检索辅助记忆 (LLM-B)...', '正在扫描平行世界线 (LLM-B)...']), true);
             
             onProgress(getRandomText(['正在构建辅助思维模型 (LLM-B)...', '正在解析潜意识逻辑 (LLM-B)...']), false);
@@ -533,7 +753,10 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
             const concurrentSystemPrompt = settings.plotOpt_concurrentSystemPrompt || systemPrompt;
             
             // LLM-B 的消息构建，包含表格内容和独立的世界书
-            const concurrentMessages = await buildPlotOptimizationMessages(concurrentMainPrompt, concurrentSystemPrompt, concurrentWorldbookContent, concurrentTableContent, history, currentUserMessage, 'concurrent_plot_optimization');
+            const { messages: concurrentMessages, report: concurrentReport } = await buildPlotOptimizationMessages(
+                concurrentMainPrompt, concurrentSystemPrompt, concurrentWorldbook, concurrentTableContent, history, currentUserMessage,
+                'concurrent_plot_optimization',
+            );
             onProgress(getRandomText(['正在构建辅助思维模型 (LLM-B)...', '正在解析潜意识逻辑 (LLM-B)...']), true);
 
             console.groupCollapsed(`[${extensionName}] 发送给并发AI的最终请求内容`);
@@ -542,7 +765,7 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
 
             onProgress(getRandomText(['正在进行深度逻辑推演 (LLM-B)...', '正在计算情感最优解 (LLM-B)...']), false);
             try {
-                assertTableFillRequestLease(requestLease, getContext());
+                assertRequestCurrent();
             } catch (error) {
                 // LLM-A was already started for concurrency. Consume its
                 // settlement before failing closed so a stale lease rejection
@@ -550,14 +773,16 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
                 await Promise.allSettled([promise1]);
                 throw error;
             }
-            const promise2 = callConcurrentAI(concurrentMessages).then(res => {
-                assertTableFillRequestLease(requestLease, getContext());
+            if (cancellationState.isCancelled) return null;
+            const promise2 = callConcurrentAI(concurrentMessages, requestOptions('concurrent', concurrentReport)).then(res => {
+                assertRequestCurrent();
                 onProgress(getRandomText(['正在进行深度逻辑推演 (LLM-B)...', '正在计算情感最优解 (LLM-B)...']), true);
                 return res;
             });
 
             const [mainResult, concurrentResult] = await Promise.allSettled([promise1, promise2]);
-            assertTableFillRequestLease(requestLease, getContext());
+            assertRequestCurrent();
+            if (cancellationState.isCancelled) return null;
 
             const mainResponse = mainResult.status === 'fulfilled' ? (mainResult.value || '').trim() : '';
             const concurrentResponse = concurrentResult.status === 'fulfilled' ? (concurrentResult.value || '').trim() : '';
@@ -576,7 +801,9 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
             onProgress(getRandomText(['正在编织思维导图...', '正在重构对话上下文...']), false);
             const mainTableContent = tableEnabledValue === 'main' ? tableContent : '';
 
-            const mainMessages = await buildPlotOptimizationMessages(mainPrompt, systemPrompt, worldbookContent, mainTableContent, history, currentUserMessage);
+            const { messages: mainMessages, report: mainReport } = await buildPlotOptimizationMessages(
+                mainPrompt, systemPrompt, worldbook, mainTableContent, history, currentUserMessage,
+            );
             onProgress(getRandomText(['正在编织思维导图...', '正在重构对话上下文...']), true);
 
             console.groupCollapsed(`[${extensionName}] 发送给主AI的最终请求内容`);
@@ -584,6 +811,7 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
             console.groupEnd();
 
             onProgress(getRandomText(['正在与核心意识进行深度同步...', '正在等待灵魂共鸣...']), false);
+            const mainOptions = { slot: 'plotOpt', ...requestOptions('main', mainReport) };
             let attempt = 0;
             const maxAttempts = 3;
             let success = false;
@@ -597,9 +825,9 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
                 attempt++;
                 console.log(`[${extensionName}] 剧情优化第 ${attempt} 次尝试...`);
                 
-                assertTableFillRequestLease(requestLease, getContext());
-                const rawResponse = await callAI(mainMessages, { slot: 'plotOpt' });
-                assertTableFillRequestLease(requestLease, getContext());
+                assertRequestCurrent();
+                const rawResponse = await callAI(mainMessages, mainOptions);
+                assertRequestCurrent();
 
                 if (cancellationState.isCancelled) {
                     console.log(`[${extensionName}] 优化任务在API调用后被中止。`);
@@ -671,11 +899,12 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
         }
 
     } catch (error) {
-        if (isTableFillRequestLeaseError(error)) {
+        if (isTableFillRequestLeaseError(error) || error?.code === 'HISTORIOGRAPHY_SCOPED_REQUEST_CHANGED') {
             console.warn(`[${extensionName}] 剧情优化期间聊天或表格状态发生变化，已丢弃过期结果。`, error);
             toastr.warning('聊天或表格已变化，本次剧情优化结果已安全丢弃。', '优化已停止');
             return null;
         }
+        if (error?.name === 'AbortError' && cancellationState.isCancelled) return null;
         console.error(`[${extensionName}] 剧情优化任务发生严重错误:`, error);
         toastr.error(`剧情优化任务失败: ${error.message}`, '严重错误');
         return null;

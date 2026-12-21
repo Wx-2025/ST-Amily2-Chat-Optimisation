@@ -1,4 +1,4 @@
-import { createTableStateFromProfile, normalizeTableProfile } from './profile.js';
+import { assertCharacterGroups, createTableStateFromProfile, normalizeTableProfile } from './profile.js';
 import { isTableDefinitionRegistered, validateTableState } from './module-tables.js';
 
 export const CHARACTER_TABLE_PROFILE_FIELD = 'amily2_table_profile';
@@ -39,7 +39,12 @@ export function readCharacterTableProfile(context, characterId) {
         console.warn('[TableDatabase] 已拒绝不安全或超限的角色卡表档案。');
         return null;
     }
-    const profile = normalizeTableProfile(raw);
+    let profile;
+    try {
+        profile = normalizeTableProfile(raw);
+    } catch {
+        return null;
+    }
     if (!profile) return null;
     if (hasInvalidPortableTableClaims(profile) || !hasValidPortableTableSchemas(profile)) {
         console.warn('[TableDatabase] 角色卡表档案含重复表 ID、模块 owner 或已注册模块表。');
@@ -126,6 +131,7 @@ function hasInvalidPortableTableClaims(profile) {
 
 function hasValidPortableTableSchemas(profile) {
     try {
+        assertCharacterGroups(profile);
         validateTableState(createTableStateFromProfile(profile));
         return true;
     } catch (error) {

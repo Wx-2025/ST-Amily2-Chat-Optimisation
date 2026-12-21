@@ -487,8 +487,8 @@ async function runBatchAttempt(batchNum, attemptNum, runControl) {
         }
 
         const batchContent = purifiedMessages.map(m => `【第 ${m.floor} 楼】 ${m.author}: ${m.content}`).join('\n');
-        const ruleTemplate = getBatchFillerRuleTemplate();
-        const flowTemplate = getBatchFillerFlowTemplate();
+        const ruleTemplate = getBatchFillerRuleTemplate(fillLease.tableGroupId);
+        const flowTemplate = getBatchFillerFlowTemplate(fillLease.tableGroupId);
         const currentTableDataString = convertAiFillableTablesToCsvString(
             fillLease.tableGroupId,
         );
@@ -1040,8 +1040,8 @@ export function startBatchFilling(options = {}) {
         ?? parseInt(/** @type {HTMLInputElement|null} */ (document.getElementById('batch-filling-threshold'))?.value, 10)
         ?? 30;
     
-    const ruleTemplate = getBatchFillerRuleTemplate();
-    const flowTemplate = getBatchFillerFlowTemplate();
+    const ruleTemplate = getBatchFillerRuleTemplate(activeBatchTableGroupId);
+    const flowTemplate = getBatchFillerFlowTemplate(activeBatchTableGroupId);
 
     if (!ruleTemplate || !flowTemplate) {
         log('规则或流程提示词为空，无法开始填表。', 'error');
@@ -1118,8 +1118,8 @@ export async function startFloorRangeFilling(startFloor, endFloor, options = {})
         return false;
     }
 
-    const ruleTemplate = getBatchFillerRuleTemplate();
-    const flowTemplate = getBatchFillerFlowTemplate();
+    const ruleTemplate = getBatchFillerRuleTemplate(options.tableGroupId);
+    const flowTemplate = getBatchFillerFlowTemplate(options.tableGroupId);
 
     if (!ruleTemplate || !flowTemplate) {
         log('规则或流程提示词为空，无法开始楼层填表。', 'error');

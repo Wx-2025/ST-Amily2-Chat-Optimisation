@@ -12,19 +12,25 @@ import {
   withLoreLock,
   loadWorldInfo,
   loadBookFresh,
+  resolveScopedWorldbookTarget,
   previewChatLedgerClear,
   clearChatLedger,
   previewChatSummaryReconciliation,
   acceptChatSummaryReconciliation,
 } from "./historiography/storage.js";
 import { chatLedgerTarget, chatLedgerIdentity, isChatLedgerTarget } from './historiography/chat-ledger.js';
+import {
+  SCOPED_WORLDBOOK_MODE, isScopedWorldbookName, isScopedWorldbookTarget,
+  scopedWorldbookName,
+} from './historiography/scoped-worldbook.js';
 import { getChatContextEpoch, captureChatScope, chatScopesMatch } from './table-system/infra/chat-scope.js';
 import { prepareChatLedgerCopy, createCardSummarySnapshot } from './historiography/chat-transfer.js';
-import { hashHistoriographyText } from './historiography/segmented-ledger.js';
+import { hashHistoriographyText, HistoriographyLedgerError } from './historiography/segmented-ledger.js';
 import { assertLegacyRecoveryScanCurrent } from './historiography/legacy-recovery.js';
 import { buildRevisionHistoryCleanup } from './historiography/revision-history.js';
 import { createEntryManager } from './historiography/entry-management.js';
 import { createSummaryReconciler } from './historiography/reconciliation.js';
+import { summaryWorldbookLinker } from './historiography/summary-worldbook-link-runtime.js';
 import { extensionName, saveSettings as savePluginSettings } from "../utils/settings.js";
 import { t } from '../utils/i18n/index.js';
 import { pluginAuthStatus } from "../utils/auth-state.js";
@@ -108,7 +114,7 @@ let reloadEditor = () => {
     try {
         const { reloadEditor: importedReloadEditor } = await import("/scripts/world-info.js");
         if (importedReloadEditor) {
-            reloadEditor = name => isChatLedgerTarget(name) ? undefined : importedReloadEditor(name);
+            reloadEditor = name => isChatLedgerTarget(name) ? undefined : importedReloadEditor(scopedWorldbookName(name) ?? name);
             console.log("[大史官] 已成功动态导入 reloadEditor。");
         }
     } catch (error) {
@@ -116,10 +122,12 @@ let reloadEditor = () => {
     }
 })();
 
-const refreshWorldbookListOnly = name => isChatLedgerTarget(name) ? undefined : refreshHostWorldbookList(name);
+const refreshWorldbookListOnly = name => isChatLedgerTarget(name) ? undefined : refreshHostWorldbookList(scopedWorldbookName(name) ?? name);
 function publishHistoriographyUpdate(bookName) {
     document.dispatchEvent(new CustomEvent(isChatLedgerTarget(bookName)
-        ? 'amily2:historiographyLedgerCreated' : 'amily-lorebook-created', { detail: { bookName } }));
+        ? 'amily2:historiographyLedgerCreated' : 'amily-lorebook-created', {
+        detail: { bookName: scopedWorldbookName(bookName) ?? bookName, scopedSummary: isScopedWorldbookTarget(bookName) },
+    }));
 }
 
 let isExpeditionRunning = false; 
@@ -152,7 +160,7 @@ function getHistoriographyResidentMaxTokens() {
 }
 
 async function getHistoriographyScopeKey(targetLorebookName) {
-  if (isChatLedgerTarget(targetLorebookName)) return targetLorebookName;
+  if (isChatLedgerTarget(targetLorebookName) || isScopedWorldbookTarget(targetLorebookName)) return targetLorebookName;
   try {
     const chatIdentifier = await getChatIdentifier();
     if (chatIdentifier) return `chat:${chatIdentifier}`;
@@ -360,6 +368,24 @@ async function runHistoriographyPostCommitEffect(label, effect) {
   }
 }
 
+function captureSummaryWorldbookLinkReceipt() {
+  const settings = extension_settings[extensionName];
+  if (settings?.historiographyStorageMode !== SCOPED_WORLDBOOK_MODE
+    || settings.plotOpt_autoLinkSummaryWorldbook !== true) return null;
+  const context = getContext();
+  const avatar = context?.characters?.[context.characterId]?.avatar;
+  if (context?.groupId != null || !avatar) return null;
+  return { scope: captureChatScope(context), avatar };
+}
+
+function linkCommittedSummaryWorldbook(target, receipt, { notifyOnLink = false } = {}) {
+  if (!receipt || !isScopedWorldbookTarget(target)) return;
+  return runHistoriographyPostCommitEffect('关联总结世界书', async () => {
+    const status = await summaryWorldbookLinker.linkAfterSummary({ ...receipt, target });
+    if (notifyOnLink && status === 'linked') publishHistoriographyUpdate(target);
+  });
+}
+
 async function fingerprintText(text) {
   const value = String(text ?? "");
   const subtle = globalThis.crypto?.subtle;
@@ -428,20 +454,33 @@ export async function getActiveLedgerRefinementStatus() {
 }
 
 export async function getHistoriographyLedgerStatus() {
+  const storageMode = extension_settings[extensionName]?.historiographyStorageMode;
   const targetLorebookName = await getTargetLorebookName();
+  const target = { targetLorebookName, storageMode, bookDisplayName: scopedWorldbookName(targetLorebookName) };
   if (!targetLorebookName) {
     return {
       available: false,
-      targetLorebookName: null,
+      ...target,
       protocol: getPreferredHistoriographyProtocol(),
       reason: 'no-target',
     };
   }
-  const inspected = await inspectTargetHistoriography(targetLorebookName);
+  let inspected;
+  try {
+    inspected = await inspectTargetHistoriography(targetLorebookName);
+  } catch (error) {
+    if (storageMode === SCOPED_WORLDBOOK_MODE && target.bookDisplayName && error instanceof HistoriographyLedgerError) {
+      error.scopedWorldbookStatus = { ...target, errorCode: error.code };
+    }
+    throw error;
+  }
+  if (target.bookDisplayName) {
+    target.hasBackground = Boolean(Object.keys(inspected?.bookData?.background?.entries || {}).length);
+  }
   if (!inspected?.exists) {
     return {
       available: false,
-      targetLorebookName,
+      ...target,
       protocol: inspected?.protocol || getPreferredHistoriographyProtocol(),
       reason: 'no-ledger',
     };
@@ -460,7 +499,7 @@ export async function getHistoriographyLedgerStatus() {
     });
     return {
       available: true,
-      targetLorebookName,
+      ...target,
       protocol: HISTORIOGRAPHY_PROTOCOL_SEGMENTED,
       manifestKey: inspected.manifestRecord.key,
       revision: manifest.revision,
@@ -483,7 +522,7 @@ export async function getHistoriographyLedgerStatus() {
   );
   return {
     available: true,
-    targetLorebookName,
+    ...target,
     protocol: HISTORIOGRAPHY_PROTOCOL_LEGACY,
     legacyKey: inspected.legacyRecord.key,
     lastSummarizedFloor: parsed.totalFloors,
@@ -1088,12 +1127,18 @@ export async function checkAndTriggerAutoSummary() {
   const settings = extension_settings[extensionName];
   if (!settings.historiographySmallAutoEnable) return;
 
+  const storageMode = settings.historiographyStorageMode;
+  const lorebookTarget = settings.lorebookTarget;
   const context = getContext();
+  const scope = captureChatScope(context);
   const targetLorebookName = await getTargetLorebookName();
 
   if (!targetLorebookName) return;
 
   const characterCount = await readGoldenLedgerProgress(targetLorebookName);
+  if (!chatScopesMatch(scope, captureChatScope(getContext()))
+    || storageMode !== settings.historiographyStorageMode
+    || lorebookTarget !== settings.lorebookTarget) return;
   const currentChatLength = context.chat.length;
   const retentionCount = settings.historiographyRetentionCount ?? 5;
   const summarizableLength = currentChatLength - retentionCount;
@@ -1111,7 +1156,7 @@ export async function checkAndTriggerAutoSummary() {
 }
 
 export async function getAvailableWorldbooks() {
-  return [...world_names];
+  return world_names.filter(name => !isScopedWorldbookName(name));
 }
 
 export async function getLoresForWorldbook(bookName) {
@@ -1163,6 +1208,8 @@ export async function executeManualSummary(startFloor, endFloor, isAuto = false)
             operationLease = await captureHistoriographyExecutionLease({
                 requireCurrentTarget: true,
             });
+            if (extension_settings[extensionName]?.historiographyStorageMode === SCOPED_WORLDBOOK_MODE
+                && !operationLease.targetKey) throw new Error(t('summaryWorkflow.noTarget'));
         } catch (error) {
             toastr.error(
                 escapeHtml(t('summaryWorkflow.smallStartFailed', { error: error.message })),
@@ -1176,6 +1223,9 @@ export async function executeManualSummary(startFloor, endFloor, isAuto = false)
         try {
             const inspected = await inspectTargetHistoriography();
             if (inspected?.protocol) summaryProtocol = inspected.protocol;
+            if (isScopedWorldbookTarget(operationLease.targetKey)) {
+                await assertHistoriographyExecutionLease(operationLease);
+            }
         } catch (error) {
             console.error('[大史官] 微言录任务启动前史册校验失败:', error);
             toastr.error(
@@ -1557,9 +1607,10 @@ async function writeSummary(
     sourceCoverage = null,
 ) {
     const settings = extension_settings[extensionName];
-    const context = getContext();
-    const shouldWriteToLorebook = settings.historiographyWriteToLorebook ?? true;
-    const shouldIngestToRag = settings.historiographyIngestToRag ?? false;
+    const scoped = settings.historiographyStorageMode === SCOPED_WORLDBOOK_MODE;
+    const linkReceipt = captureSummaryWorldbookLinkReceipt();
+    const shouldWriteToLorebook = scoped || (settings.historiographyWriteToLorebook ?? true);
+    const shouldIngestToRag = !scoped && (settings.historiographyIngestToRag ?? false);
     const refinementLimits = normalizeRefinementLimits(settings);
     if (!shouldWriteToLorebook && !shouldIngestToRag) {
         toastr.warning(t('summaryWorkflow.notSaved'), toastTitle);
@@ -1675,7 +1726,7 @@ async function writeSummary(
                     depth: Number.parseInt(settings.loreDepth, 10) || 998,
                 };
                 const targetWasListed = world_names.includes(
-                    targetLorebookName,
+                    scopedWorldbookName(targetLorebookName) ?? targetLorebookName,
                 );
                 const persistence = await appendSegmentedSummary({
                     bookName: targetLorebookName,
@@ -1725,6 +1776,7 @@ async function writeSummary(
                         () => refreshWorldbookListOnly(targetLorebookName),
                     );
                 }
+                await linkCommittedSummaryWorldbook(targetLorebookName, linkReceipt);
                 await runHistoriographyPostCommitEffect(
                     '刷新世界书编辑器',
                     () => reloadEditor(targetLorebookName),
@@ -1802,7 +1854,7 @@ async function writeSummary(
 
             console.log('[大史官-调试] 构建并传递的选项:', optionsForNewEntry);
 
-            const targetWasListed = world_names.includes(targetLorebookName);
+            const targetWasListed = world_names.includes(scopedWorldbookName(targetLorebookName) ?? targetLorebookName);
             const persistence = await mutateBookStrict(
                 targetLorebookName,
                 async (candidateBookData, source) => {
@@ -1900,6 +1952,7 @@ async function writeSummary(
                         () => refreshWorldbookListOnly(targetLorebookName),
                     );
                 }
+                await linkCommittedSummaryWorldbook(targetLorebookName, linkReceipt);
                 await runHistoriographyPostCommitEffect(
                     "刷新世界书编辑器",
                     () => reloadEditor(targetLorebookName),
@@ -2195,6 +2248,7 @@ async function executeSegmentedRefinement(
                             }
                             throw new Error('分段史册事务未确认持久化。');
                         }
+                        await linkCommittedSummaryWorldbook(worldbook, options.linkReceipt, { notifyOnLink: true });
                         await runHistoriographyPostCommitEffect(
                             '刷新世界书编辑器',
                             () => reloadEditor(worldbook),
@@ -2420,6 +2474,7 @@ async function executeSegmentedRefinement(
 }
 
 export async function executeRefinement(worldbook, loreKey, options = {}) {
+    const linkReceipt = captureSummaryWorldbookLinkReceipt();
     let operationLease;
     try {
         operationLease = options.operationLease
@@ -2441,6 +2496,7 @@ export async function executeRefinement(worldbook, loreKey, options = {}) {
             return executeSegmentedRefinement(worldbook, loreKey, {
                 ...options,
                 operationLease,
+                linkReceipt,
             });
         }
     } catch (error) {
@@ -2802,13 +2858,17 @@ export async function executeRefinement(worldbook, loreKey, options = {}) {
                                 candidateEntry.content = finalContent;
                                 await attachMacroLedgerCoverage({
                                     draft: candidateBookData, source: latestBookData, token: sourceCoverage });
-                                await saveBookStrictUnlocked(
+                                const persistence = await saveBookStrictUnlocked(
                                     worldbook,
                                     candidateBookData,
                                     { sourceData: latestBookData },
                                 );
+                                if (persistence !== true && persistence?.committed !== true) {
+                                    throw new Error(t('summaryWorkflow.transferNotSaved'));
+                                }
                             },
                         );
+                        await linkCommittedSummaryWorldbook(worldbook, linkReceipt, { notifyOnLink: true });
                         reloadEditor(worldbook);
                         toastr.success(
                             escapeHtml(t('summaryWorkflow.rollingSaved', { worldbook }))
@@ -3179,6 +3239,7 @@ export async function getTargetLorebookName() {
     const settings = extension_settings[extensionName];
     const context = getContext();
     if (settings.historiographyStorageMode === 'chat') return chatLedgerTarget(context);
+    if (settings.historiographyStorageMode === SCOPED_WORLDBOOK_MODE) return resolveScopedWorldbookTarget(context, world_names);
     let targetLorebookName = null;
     switch (settings.lorebookTarget) {
         case "character_main":
@@ -3194,16 +3255,32 @@ export async function getTargetLorebookName() {
 
 const chatCopyPreviews = new WeakMap();
 
-export async function previewWorldbookToChat(sourceBookName) {
+async function prepareWorldbookCopy(source, target, mode) {
+    if (mode === 'background') {
+        const background = await createCardSummarySnapshot(source);
+        return {
+            book: { entries: {}, background },
+            floor: 0,
+            sourceHash: await hashHistoriographyText(JSON.stringify(source)),
+        };
+    }
+    return prepareChatLedgerCopy(source, target);
+}
+
+export async function previewWorldbookToChat(sourceBookName, { mode = 'progress' } = {}) {
     const target = await getTargetLorebookName();
-    if (!isChatLedgerTarget(target) || !world_names.includes(sourceBookName)) throw new Error(t('summaryWorkflow.chatModeRequired'));
+    if ((!isChatLedgerTarget(target) && !isScopedWorldbookTarget(target))
+        || isScopedWorldbookName(sourceBookName) || !world_names.includes(sourceBookName)) {
+        throw new Error(t('summaryWorkflow.chatModeRequired'));
+    }
+    if (mode !== 'progress' && mode !== 'background') throw new Error(t('summaryWorkflow.previewRequired'));
     const lease = await captureHistoriographyExecutionLease({ targetLorebookName: target });
     const source = await loadBookFresh(sourceBookName);
-    const copy = await prepareChatLedgerCopy(source, target);
+    const copy = await prepareWorldbookCopy(source, target, mode);
     await assertHistoriographyExecutionLease(lease);
     if (copy.floor > getContext().chat.length) throw new Error(t('summaryWorkflow.copyFloorTooHigh'));
-    const preview = Object.freeze({ sourceBookName, target, floor: copy.floor,
-        sourceHash: copy.sourceHash, text: Object.values(copy.book.entries)
+    const preview = Object.freeze({ sourceBookName, target, mode, floor: copy.floor,
+        sourceHash: copy.sourceHash, text: Object.values(copy.book.background?.entries ?? copy.book.entries)
             .filter(entry => !entry.disable).map(entry => entry.content).join('\n\n') });
     chatCopyPreviews.set(preview, lease);
     return preview;
@@ -3213,25 +3290,38 @@ export async function copyWorldbookToChat(preview) {
     const lease = chatCopyPreviews.get(preview);
     if (!lease) throw new Error(t('summaryWorkflow.previewRequired'));
     await assertHistoriographyExecutionLease(lease);
-    const source = await loadBookFresh(preview.sourceBookName);
-    if (await hashHistoriographyText(JSON.stringify(source)) !== preview.sourceHash) throw new Error(t('summaryWorkflow.targetChanged'));
-    const copy = await prepareChatLedgerCopy(source, preview.target);
-    await assertHistoriographyExecutionLease(lease);
-    if (copy.floor > getContext().chat.length) throw new Error(t('summaryWorkflow.copyFloorTooHigh'));
     const result = await mutateBookStrict(preview.target, async draft => {
         await assertHistoriographyExecutionLease(lease);
-        if (Object.keys(draft.entries || {}).length) throw new Error(t('summaryWorkflow.copyNeedsEmpty'));
+        const source = await loadBookFresh(preview.sourceBookName);
+        if (await hashHistoriographyText(JSON.stringify(source)) !== preview.sourceHash) {
+            throw new Error(t('summaryWorkflow.targetChanged'));
+        }
+        const copy = await prepareWorldbookCopy(source, preview.target, preview.mode);
+        await assertHistoriographyExecutionLease(lease);
+        if (copy.floor > getContext().chat.length) throw new Error(t('summaryWorkflow.copyFloorTooHigh'));
+        if (Object.keys(draft.entries || {}).length || Object.keys(draft.background?.entries || {}).length) {
+            throw new Error(t('summaryWorkflow.copyNeedsEmpty'));
+        }
         Object.assign(draft, copy.book);
     }, { createEmptyData: () => ({ entries: {} }) });
     chatCopyPreviews.delete(preview);
+    const bookName = scopedWorldbookName(preview.target);
+    if (result.committed && bookName) {
+        if (!world_names.includes(bookName)) {
+            await runHistoriographyPostCommitEffect('刷新世界书列表', () => refreshWorldbookListOnly(preview.target));
+        }
+        await runHistoriographyPostCommitEffect('刷新复制总结后的世界书', () => reloadEditor(preview.target));
+        await runHistoriographyPostCommitEffect('发布世界书更新通知', () => publishHistoriographyUpdate(preview.target));
+    }
     return result;
 }
 
 export async function exportChatSummaryWorldbook() {
     const target = await getTargetLorebookName();
-    if (!isChatLedgerTarget(target)) throw new Error(t('summaryWorkflow.chatModeRequired'));
+    if (!isChatLedgerTarget(target) && !isScopedWorldbookTarget(target)) throw new Error(t('summaryWorkflow.chatModeRequired'));
     const lease = await captureHistoriographyExecutionLease({ targetLorebookName: target });
     const snapshot = await createCardSummarySnapshot(await loadWorldInfo(target));
+    for (const entry of Object.values(snapshot.entries)) entry.amily2ChatSummaryCopy = true;
     await assertHistoriographyExecutionLease(lease);
     const name = `Amily2-Summary-${Date.now()}-${globalThis.crypto.randomUUID().slice(0, 8)}`;
     await mutateBookStrict(name, async (draft, source) => {
@@ -3243,8 +3333,16 @@ export async function exportChatSummaryWorldbook() {
     return name;
 }
 
+function captureScopedArchiveAuthorization() {
+    if (extension_settings[extensionName]?.historiographyStorageMode !== SCOPED_WORLDBOOK_MODE) return null;
+    const lease = captureHistoriographyOperationLease({ authState: pluginAuthStatus });
+    return () => assertHistoriographyOperationLease(lease, { authState: pluginAuthStatus });
+}
+
 export async function archiveCurrentLedger() {
     try {
+        const assertAuthorization = captureScopedArchiveAuthorization();
+        const scope = captureChatScope(getContext());
         const targetLorebookName = await getTargetLorebookName();
         if (!targetLorebookName) {
             toastr.error(t('summaryWorkflow.archiveNoTarget'), t('summaryWorkflow.requestUnclear'));
@@ -3278,6 +3376,7 @@ export async function archiveCurrentLedger() {
             return false;
         }
 
+        assertAuthorization?.();
         const entry = bookData.entries[ledgerEntryKey];
         const timestamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
         const newComment = `${RUNNING_LOG_COMMENT}_归档_${timestamp}`;
@@ -3285,6 +3384,9 @@ export async function archiveCurrentLedger() {
         entry.comment = newComment;
         entry.disable = true;
 
+        if (isScopedWorldbookTarget(targetLorebookName) && !chatScopesMatch(scope, captureChatScope(getContext()))) {
+            throw new Error(t('summaryWorkflow.previewTargetChanged'));
+        }
         await loreSaveBook(targetLorebookName, bookData);
         reloadEditor(targetLorebookName);
         toastr.success(escapeHtml(t('summaryWorkflow.archived', { name: newComment })), t('summaryWorkflow.archiveSuccess'));
@@ -3297,13 +3399,18 @@ export async function archiveCurrentLedger() {
     }
 }
 
+const scopedArchivePreviews = new WeakMap();
+
 export async function getArchivedLedgers() {
     try {
+        const scope = captureChatScope(getContext());
         const targetLorebookName = await getTargetLorebookName();
         if (!targetLorebookName) return [];
 
         const bookData = await loadWorldInfo(targetLorebookName);
         if (!bookData || !bookData.entries) return [];
+        const scoped = isScopedWorldbookTarget(targetLorebookName);
+        if (scoped && !chatScopesMatch(scope, captureChatScope(getContext()))) return [];
 
         const archivedLedgers = Object.entries(bookData.entries)
             .filter(([, entry]) => entry.comment && entry.comment.startsWith(`${RUNNING_LOG_COMMENT}_归档_`))
@@ -3313,6 +3420,10 @@ export async function getArchivedLedgers() {
             }))
             .sort((a, b) => b.comment.localeCompare(a.comment)); // 按时间倒序排列
 
+        if (scoped) {
+            const preview = { scope, target: targetLorebookName, image: JSON.stringify(bookData) };
+            for (const archive of archivedLedgers) scopedArchivePreviews.set(Object.freeze(archive), preview);
+        }
         return archivedLedgers;
 
     } catch (error) {
@@ -3321,13 +3432,23 @@ export async function getArchivedLedgers() {
     }
 }
 
-export async function restoreArchivedLedger(targetLoreKey) {
+export async function restoreArchivedLedger(archive) {
     try {
+        const assertAuthorization = captureScopedArchiveAuthorization();
+        const targetLoreKey = typeof archive === 'string' ? archive : archive?.key;
+        const preview = scopedArchivePreviews.get(archive);
         const targetLorebookName = await getTargetLorebookName();
         if (!targetLorebookName) {
             toastr.error(t('summaryWorkflow.restoreNoTarget'), t('summaryWorkflow.requestUnclear'));
             return false;
         }
+        const assertPreview = () => {
+            if (!preview && !isScopedWorldbookTarget(targetLorebookName)) return;
+            if (preview?.target !== targetLorebookName || !chatScopesMatch(preview.scope, captureChatScope(getContext()))) {
+                throw new Error(t('summaryWorkflow.previewTargetChanged'));
+            }
+        };
+        assertPreview();
         const inspected = await inspectTargetHistoriography(
             targetLorebookName,
         );
@@ -3347,8 +3468,13 @@ export async function restoreArchivedLedger(targetLoreKey) {
             return false;
         }
 
+        assertPreview();
+        assertAuthorization?.();
+        if (preview && preview.image !== JSON.stringify(bookData)) {
+            throw new Error(t('summaryWorkflow.previewTargetChanged'));
+        }
         const targetEntry = bookData.entries[targetLoreKey];
-        if (!targetEntry) {
+        if (!targetEntry?.comment?.startsWith(`${RUNNING_LOG_COMMENT}_归档_`)) {
             toastr.error(t('summaryWorkflow.archiveMissing'), t('summaryWorkflow.invalidRequest'));
             return false;
         }

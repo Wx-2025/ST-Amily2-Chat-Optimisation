@@ -45,8 +45,8 @@ export function resolveCurrentFillPrompt(promptRef, { profile } = {}) {
         return { text: validated.promptText, revision: `profile:${validated.profileId}:${validated.revision}` };
     }
     if (promptRef !== 'table-filling') fail('FILL_PROMPT_UNAVAILABLE');
-    const rule = getBatchFillerRuleTemplate();
-    const flow = getBatchFillerFlowTemplate();
+    const rule = getBatchFillerRuleTemplate(profile?.tableGroupId);
+    const flow = getBatchFillerFlowTemplate(profile?.tableGroupId);
     if (typeof rule !== 'string' || typeof flow !== 'string') fail('FILL_PROMPT_UNAVAILABLE');
     const text = [rule, flow.replaceAll('{{{Amily2TableData}}}', 'Use only the supplied task.tables and task.target data.')].join('\n\n');
     return { text, revision: 'current-chat-template-v1' };

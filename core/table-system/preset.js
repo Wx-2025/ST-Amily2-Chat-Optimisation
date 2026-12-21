@@ -385,7 +385,8 @@ export function importPreset(hooksOrCallback) {
                     source: 'import',
                 });
 
-                const rawRegistry = context?.chatMetadata?.[TABLE_STATE_METADATA_KEY]?.tableGroups;
+                const current = context?.chatMetadata?.[TABLE_STATE_METADATA_KEY];
+                const rawRegistry = current?.tableGroups;
                 const importPlan = planTableGroupPresetImport(
                     getState() || [],
                     imported.tables,
@@ -409,6 +410,15 @@ export function importPreset(hooksOrCallback) {
                 }
 
                 const nextState = importPlan.nextState;
+                // A preset can replace the selected group's templates only. Never
+                // import the sender's local group bindings into this chat.
+                const scoped = targetGroupId.startsWith('user:');
+                const groupTemplates = { ...current?.profile?.meta?.groupTemplates };
+                if (scoped) groupTemplates[targetGroupId] = imported.profile.templates;
+                const meta = { ...imported.profile.meta, targetTableGroupId: targetGroupId };
+                delete meta.cardGroups;
+                delete meta.groupTemplates;
+                if (Object.keys(groupTemplates).length) meta.groupTemplates = groupTemplates;
                 const nextProfile = createTableProfile(
                     nextState.filter(table => table.owner === 'user'),
                     {
@@ -416,11 +426,8 @@ export function importPreset(hooksOrCallback) {
                         name: imported.profile.name,
                         description: imported.profile.description,
                         views: imported.profile.views,
-                        templates: imported.profile.templates,
-                        meta: {
-                            ...imported.profile.meta,
-                            targetTableGroupId: targetGroupId,
-                        },
+                        templates: scoped ? (current?.profile?.templates ?? getCurrentTableTemplateSnapshot()) : imported.profile.templates,
+                        meta,
                     },
                 );
 

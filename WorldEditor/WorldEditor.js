@@ -1,11 +1,14 @@
 
 import { world_names, loadWorldInfo, saveWorldInfo, deleteWorldInfo, updateWorldInfoList } from "/scripts/world-info.js";
 import { eventSource, event_types } from '/script.js';
+import { getSanitizedFilename } from '/scripts/utils.js';
 import { showHtmlModal } from '../ui/page-window.js';
 import { safeLorebooks, safeLorebookEntries, safeUpdateLorebookEntries, compatibleWriteToLorebook } from '../core/tavernhelper-compatibility.js';
 import { amilyHelper } from '../core/tavern-helper/main.js';
 import { escapeHTML } from '../utils/utils.js';
-import { loadBookFresh, safeEntryManager, safeEntryMessage, captureEntryScope, currentChatEntryTarget, isChatLedgerTarget } from './safe-entry-service.js';
+import { loadBookFresh, safeEntryManager, safeEntryMessage, captureEntryScope, currentChatEntryTarget, isChatSummaryTarget } from './safe-entry-service.js';
+import { hasScopedWorldbookIndex, isDetachedEmbeddedWorldbook, isScopedWorldbookName } from '../core/historiography/scoped-worldbook.js';
+import { loadBookFresh as loadRawWorldbook, saveBookStrictUnlocked, withLoreLock } from '../core/lore-service.js';
 import { entryBookHash, isManagedBookEntry, previewEntryDeletion } from '../core/historiography/entry-management.js';
 import { confirmEntryAction, confirmLedgerRemoval, prepareLedgerRemoval } from './safe-entry-service.js';
 import { openManagedEntryDialog } from './managed-entry-dialog.js';
@@ -139,7 +142,7 @@ class WorldEditor {
         this.elements.worldBookSelectionView.style.display = 'none';
         this.elements.worldEditorEntryView.style.display = 'block';
         this.elements.worldEditorCreateEntryBtn.disabled = false;
-        if (isChatLedgerTarget(bookName)) setWorldEditorText(this.elements.worldEditorCurrentBookTitle, 'worldEditorUi.chatEntries');
+        if (isChatSummaryTarget(bookName)) setWorldEditorText(this.elements.worldEditorCurrentBookTitle, 'worldEditorUi.chatEntries');
         else setWorldEditorText(this.elements.worldEditorCurrentBookTitle, 'worldEditorUi.currentBook', { name: bookName });
         this.loadWorldBookEntries(bookName);
     }
@@ -161,7 +164,8 @@ class WorldEditor {
 
     async getAllWorldBooks() {
         const books = await safeLorebooks();
-        return books.map(name => ({ name }));
+        // Grouped summary books are edited through the current-chat view.
+        return books.filter(name => !isScopedWorldbookName(name)).map(name => ({ name }));
     }
 
     filterWorldBooks() {
@@ -232,6 +236,10 @@ class WorldEditor {
         const bookName = prompt(t('worldEditorUi.prompt.createBook'));
         if (bookName && bookName.trim()) {
             const trimmedBookName = bookName.trim();
+            if (isScopedWorldbookName(trimmedBookName)) {
+                this.showError('worldEditorUi.safe.ENTRY_SCOPED_BOOK');
+                return;
+            }
             try {
                 await compatibleWriteToLorebook(trimmedBookName, '新条目', () => '这是一个新条目', {});
                 worldEditorToast('success', 'worldEditorUi.success.createdBook', { name: trimmedBookName });
@@ -242,22 +250,55 @@ class WorldEditor {
         }
     }
 
-    async renameWorldBook(oldName) {
-        const newName = prompt(t('worldEditorUi.prompt.renameBook', { name: oldName }), oldName);
-        if (newName && newName.trim() && newName !== oldName) {
-            const trimmedNewName = newName.trim();
-            try {
-                const bookData = await loadWorldInfo(oldName);
-                await saveWorldInfo(trimmedNewName, bookData);
-                await deleteWorldInfo(oldName);
-                worldEditorToast('success', 'worldEditorUi.success.renamed');
+    async loadWholeBookForChange(name, { destination = false } = {}) {
+        const reserved = isScopedWorldbookName(name);
+        const book = reserved ? null : await loadRawWorldbook(name, { cache: null });
+        if (!reserved && !hasScopedWorldbookIndex(book)) return book;
+        if (!destination && world_names?.includes(name) && await isDetachedEmbeddedWorldbook(name, book)) return book;
+        this.showError('worldEditorUi.safe.groupedBookWholeEdit', { name });
+        return false;
+    }
 
-                await updateWorldInfoList();
-                eventSource.emit(event_types.CHARACTER_PAGE_LOADED);
-                this.loadAvailableWorldBooks();
-            } catch (error) {
-                this.showError('worldEditorUi.error.renameBook', { detail: error.message });
+    async deleteWholeBook(name) {
+        if (await deleteWorldInfo(name) !== false) return true;
+        this.showError('worldEditorUi.error.deleteBook', { name });
+        return false;
+    }
+
+    async renameWorldBook(oldName) {
+        const requestedName = prompt(t('worldEditorUi.prompt.renameBook', { name: oldName }), oldName)?.trim();
+        if (!requestedName || requestedName === oldName) return;
+        try {
+            const filename = await getSanitizedFilename(requestedName + '.json');
+            if (typeof filename !== 'string' || !filename.endsWith('.json') || filename.length <= 5) {
+                this.showError('worldEditorUi.error.invalidBookName');
+                return;
             }
+            const newName = filename.slice(0, -5);
+            const renamed = await withLoreLock('WorldEditor:rename', async () => {
+                const book = await this.loadWholeBookForChange(oldName);
+                if (book === false) return false;
+                if (!book || !world_names?.includes(oldName)) {
+                    this.showError('worldEditorUi.error.targetMissing', { name: oldName });
+                    return false;
+                }
+                if (await this.loadWholeBookForChange(newName, { destination: true }) === false) return false;
+                // On a case-insensitive host, the save and delete would target the same file.
+                if (newName.toLowerCase() === oldName.toLowerCase()) {
+                    this.showError('worldEditorUi.error.sameBookName');
+                    return false;
+                }
+                await saveBookStrictUnlocked(newName, book);
+                return this.deleteWholeBook(oldName);
+            });
+            if (!renamed) return;
+            worldEditorToast('success', 'worldEditorUi.success.renamed');
+
+            await updateWorldInfoList();
+            eventSource.emit(event_types.CHARACTER_PAGE_LOADED);
+            this.loadAvailableWorldBooks();
+        } catch (error) {
+            this.showError('worldEditorUi.error.renameBook', { detail: error.message });
         }
     }
 
@@ -285,19 +326,30 @@ class WorldEditor {
     }
 
     async deleteSelectedBooks() {
-        if (this.selectedWorldBooks.size === 0) return;
-        if (!await confirmEntryAction(t('worldEditorUi.confirm.deleteBooks', { count: this.selectedWorldBooks.size }))) return;
+        const selectedBooks = [...this.selectedWorldBooks];
+        if (!selectedBooks.length) return;
+        if (!await confirmEntryAction(t('worldEditorUi.confirm.deleteBooks', { count: selectedBooks.length }))) return;
 
         this.setLoading(true);
         try {
-            for (const bookName of this.selectedWorldBooks) {
-                await deleteWorldInfo(bookName);
-            }
-            worldEditorToast('success', 'worldEditorUi.success.deletedBooks');
+            const deleted = await withLoreLock('WorldEditor:delete', async () => {
+                for (const name of selectedBooks) {
+                    if (await this.loadWholeBookForChange(name) === false) return 0;
+                }
 
-            await updateWorldInfoList();
-            eventSource.emit(event_types.CHARACTER_PAGE_LOADED);
-            this.loadAvailableWorldBooks();
+                let count = 0;
+                for (const name of selectedBooks) {
+                    if (!await this.deleteWholeBook(name)) break;
+                    count++;
+                }
+                return count;
+            });
+            if (deleted === selectedBooks.length) worldEditorToast('success', 'worldEditorUi.success.deletedBooks');
+            if (deleted > 0) {
+                await updateWorldInfoList();
+                eventSource.emit(event_types.CHARACTER_PAGE_LOADED);
+                this.loadAvailableWorldBooks();
+            }
         } catch (error) {
             this.showError('worldEditorUi.error.delete', { detail: error.message });
         } finally {
@@ -937,7 +989,7 @@ class WorldEditor {
             console.log('[世界书编辑器] 检测到聊天变更，将自动刷新。');
             this.entryReadVersion++;
             this.entryScope = null;
-            if (isChatLedgerTarget(this.currentWorldBook)) {
+            if (isChatSummaryTarget(this.currentWorldBook)) {
                 this.switchToBookListView();
                 this.loadAvailableWorldBooks();
             } else if (this.currentWorldBook) {

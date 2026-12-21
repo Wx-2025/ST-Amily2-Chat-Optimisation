@@ -809,10 +809,24 @@ export function bindModalEvents() {
         );
 
     container
+        .off("keydown.amily2.jump")
+        .on("keydown.amily2.jump", "#amily2_jump_to_message_id", function(event) {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                $("#amily2_jump_to_message_btn").trigger("click");
+            }
+        });
+
+    container
         .off("click.amily2.jump")
         .on("click.amily2.jump", "#amily2_jump_to_message_btn", function() {
-            const targetId = parseInt($("#amily2_jump_to_message_id").val());
-            if (isNaN(targetId)) {
+            const rawFloor = String($("#amily2_jump_to_message_id").val() ?? "").trim();
+            if (!/^\d+$/.test(rawFloor)) {
+                toastr.warning(t('shell.history.invalidFloor'));
+                return;
+            }
+            const targetId = Number(rawFloor);
+            if (!Number.isSafeInteger(targetId) || targetId < 0) {
                 toastr.warning(t('shell.history.invalidFloor'));
                 return;
             }

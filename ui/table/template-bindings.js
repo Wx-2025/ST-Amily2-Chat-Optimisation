@@ -1,5 +1,25 @@
 const editorSyncBaselines = new WeakMap();
 const editorRefreshVersions = new WeakMap();
+const editorScopes = new WeakMap();
+
+function refreshScopedEditor(editor, groupId, read, force, onlySwitch) {
+    let scope = editorScopes.get(editor);
+    if (onlySwitch && (!scope || scope.groupId === groupId)) return;
+    if (!scope || force) {
+        scope = { groupId, drafts: new Map() };
+        editorScopes.set(editor, scope);
+    }
+    const switched = scope.groupId !== groupId;
+    if (switched && editor.value !== editorSyncBaselines.get(editor)) {
+        scope.drafts.set(scope.groupId, editor.value);
+    }
+    scope.groupId = groupId;
+    refreshEditorValue(editor, read(groupId), force || switched);
+    if (switched && scope.drafts.has(groupId)) {
+        editor.value = scope.drafts.get(groupId);
+        scope.drafts.delete(groupId);
+    }
+}
 
 function refreshEditorValue(editor, nextValue, force) {
     const normalizedValue = String(nextValue ?? '');
@@ -31,6 +51,8 @@ export function refreshTableTemplateEditorValues({
     TableManager,
     log,
     force = false,
+    groupId = 'amily',
+    onlySwitch = false,
 }) {
     const ruleEditor = document.getElementById('ai-rule-template-editor');
     const flowEditor = document.getElementById('ai-flow-template-editor');
@@ -40,16 +62,8 @@ export function refreshTableTemplateEditorValues({
         return false;
     }
 
-    refreshEditorValue(
-        ruleEditor,
-        TableManager.getBatchFillerRuleTemplate(),
-        force,
-    );
-    refreshEditorValue(
-        flowEditor,
-        TableManager.getBatchFillerFlowTemplate(),
-        force,
-    );
+    refreshScopedEditor(ruleEditor, groupId, id => TableManager.getBatchFillerRuleTemplate(id), force, onlySwitch);
+    refreshScopedEditor(flowEditor, groupId, id => TableManager.getBatchFillerFlowTemplate(id), force, onlySwitch);
     return true;
 }
 
@@ -60,6 +74,7 @@ export function bindTableTemplateEditors({
     defaultFlowTemplate,
     refreshValues = false,
     forceRefreshValues = false,
+    groupId = 'amily',
     translate = (_key, fallback) => fallback,
 }) {
     const ruleEditor = document.getElementById('ai-rule-template-editor');
@@ -81,12 +96,13 @@ export function bindTableTemplateEditors({
                 TableManager,
                 log,
                 force: forceRefreshValues,
+                groupId,
             });
         }
         return;
     }
 
-    refreshTableTemplateEditorValues({ TableManager, log });
+    refreshTableTemplateEditorValues({ TableManager, log, groupId });
 
     let busy = false;
     const buttons = [ruleSaveBtn, flowSaveBtn, ruleRestoreBtn, flowRestoreBtn].filter(Boolean);
@@ -98,7 +114,7 @@ export function bindTableTemplateEditors({
         const disabled = buttons.map(button => button.disabled);
         buttons.forEach(button => { button.disabled = true; });
         try {
-            const target = await write(value);
+            const target = await write(value, editorScopes.get(editor)?.groupId);
             if (target !== 'chat' && target !== 'global') throw Object.assign(new Error('Unconfirmed template save.'), { code: 'TABLE_TEMPLATE_SAVE_FAILED' });
             if (editorRefreshVersions.get(editor) !== version) return;
             // Typing while a save is pending must remain an unsaved edit.
@@ -122,16 +138,16 @@ export function bindTableTemplateEditors({
         }
     }
     ruleSaveBtn.addEventListener('click', () => save(ruleEditor, ruleEditor.value,
-        value => TableManager.saveBatchFillerRuleTemplate(value)));
+        (value, id) => TableManager.saveBatchFillerRuleTemplate(value, id)));
     flowSaveBtn.addEventListener('click', () => save(flowEditor, flowEditor.value,
-        value => TableManager.saveBatchFillerFlowTemplate(value)));
+        (value, id) => TableManager.saveBatchFillerFlowTemplate(value, id)));
     ruleRestoreBtn?.addEventListener('click', () => {
         if (busy || !confirm(translate('templateEditor.restoreRule', 'Restore the default rule template?'))) return;
-        return save(ruleEditor, defaultRuleTemplate, value => TableManager.saveBatchFillerRuleTemplate(value), true);
+        return save(ruleEditor, defaultRuleTemplate, (value, id) => TableManager.saveBatchFillerRuleTemplate(value, id), true);
     });
     flowRestoreBtn?.addEventListener('click', () => {
         if (busy || !confirm(translate('templateEditor.restoreFlow', 'Restore the default flow template?'))) return;
-        return save(flowEditor, defaultFlowTemplate, value => TableManager.saveBatchFillerFlowTemplate(value), true);
+        return save(flowEditor, defaultFlowTemplate, (value, id) => TableManager.saveBatchFillerFlowTemplate(value, id), true);
     });
 
     ruleSaveBtn.dataset.templateEventsBound = 'true';

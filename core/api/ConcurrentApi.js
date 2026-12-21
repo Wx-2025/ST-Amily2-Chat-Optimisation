@@ -1,7 +1,7 @@
 import { extension_settings, getContext } from "/scripts/extensions.js";
 import { getRequestHeaders } from "/script.js";
 import { extensionName } from "../../utils/settings.js";
-import { acquireProfileRequestPermit, bindSlotProfileRateLimit, getSlotProfile, providerToApiMode } from './api-resolver.js';
+import { acquireProfileRequestPermit, assertSillyTavernProfileRequestActive, bindSlotProfileRateLimit, getSlotProfile, providerToApiMode } from './api-resolver.js';
 import { configManager } from '../../utils/config/ConfigManager.js';
 import { detectVendor } from '../../utils/api-vendor.js';
 import { mergeSafeModelCallOptions } from './safe-call-options.js';
@@ -45,6 +45,10 @@ export async function callConcurrentAI(messages, options = {}) {
     const apiSettings = await getConcurrentApiSettings();
 
     const finalOptions = mergeSafeModelCallOptions(apiSettings, options);
+    finalOptions.assertTransport = typeof options.assertTransport === 'function'
+        ? options.assertTransport
+        : null;
+    finalOptions.onDispatch = options.onDispatch;
 
     if (!finalOptions.apiUrl || !finalOptions.model || !finalOptions.apiKey) {
         console.warn("[Amily2-Concurrent外交部] API配置不完整，无法调用AI");
@@ -123,12 +127,22 @@ async function callConcurrentOpenAITest(messages, options) {
         });
     }
 
-    const response = await fetch('/api/backends/chat-completions/generate', {
+    assertSillyTavernProfileRequestActive(options.signal);
+    options.assertTransport?.();
+    const request = fetch('/api/backends/chat-completions/generate', {
         method: 'POST',
         headers: { ...getRequestHeaders(), 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
         signal: options.signal,
     });
+    if (typeof options.onDispatch === 'function') {
+        try {
+            options.onDispatch();
+        } catch {
+            console.warn('[Amily2-Concurrent外交部] 请求状态回调失败，已忽略。');
+        }
+    }
+    const response = await request;
 
     if (!response.ok) {
         throw new Error(`Concurrent全兼容API请求失败: ${response.status}`);

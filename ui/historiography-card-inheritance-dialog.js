@@ -61,6 +61,9 @@ function captureContextScope(getContext, destination) {
 function formatErrorMessage(error) {
     const code = error?.code ? String(error.code) : '';
     const msg = error?.message ? String(error.message) : t('summaryWorkflow.cardInherit.errGeneric');
+    if (code === 'HISTORIOGRAPHY_INHERITANCE_GROUP_SOURCE_REQUIRED') {
+        return t('summaryWorkflow.cardInherit.errGroupedSource');
+    }
     if (code === 'HISTORIOGRAPHY_INHERITANCE_SOURCE_CHANGED') {
         return t('summaryWorkflow.cardInherit.errSourceChanged', { error: msg });
     }
@@ -102,7 +105,7 @@ export function openCardSummaryInheritanceDialog({
     const existing = doc.getElementById('amily2_card_inheritance_overlay');
     if (existing) existing.remove();
 
-    const destination = getDestination() === 'chat' ? 'chat' : 'worldbook';
+    const destination = getDestination() ?? 'worldbook';
     const initialScope = captureContextScope(getContext, destination);
 
     const overlay = createEl(doc, 'dialog', 'am2-inherit-overlay amily2-modal');
@@ -129,7 +132,9 @@ export function openCardSummaryInheritanceDialog({
     const destBannerLabel = i18nSpan(doc, 'summaryWorkflow.cardInherit.destBannerLabel', 'am2-inherit-banner-label');
     const destKey = destination === 'chat'
         ? 'summaryWorkflow.cardInherit.destChat'
-        : 'summaryWorkflow.cardInherit.destWorldbook';
+        : destination === 'scoped-worldbook'
+            ? 'summaryWorkflow.cardInherit.destScopedWorldbook'
+            : 'summaryWorkflow.cardInherit.destWorldbook';
     const destStrong = createEl(doc, 'strong', '', t(destKey));
     destStrong.setAttribute('data-amily-i18n', destKey);
     destBanner.append(destBannerLabel, destStrong);
@@ -231,7 +236,7 @@ export function openCardSummaryInheritanceDialog({
 
     const isScopeCurrent = () => {
         if (closed || contextInvalidated) return false;
-        const currentDest = getDestination() === 'chat' ? 'chat' : 'worldbook';
+        const currentDest = getDestination() ?? 'worldbook';
         return captureContextScope(getContext, currentDest) === initialScope;
     };
 
@@ -382,7 +387,9 @@ export function openCardSummaryInheritanceDialog({
             'summaryWorkflow.cardInherit.fieldDestination',
             t(preview.destination === 'chat'
                 ? 'summaryWorkflow.cardInherit.fieldDestinationChat'
-                : 'summaryWorkflow.cardInherit.fieldDestinationWorldbook'),
+                : preview.destination === 'scoped-worldbook'
+                    ? 'summaryWorkflow.cardInherit.fieldDestinationScopedWorldbook'
+                    : 'summaryWorkflow.cardInherit.fieldDestinationWorldbook'),
         );
         addRow('summaryWorkflow.cardInherit.fieldTarget', preview.target || preview.targetIdentity || '-');
         addRow('summaryWorkflow.cardInherit.fieldTargetCard', dstCardText);

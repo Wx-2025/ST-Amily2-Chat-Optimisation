@@ -9,7 +9,10 @@ import { extension_settings, getContext } from "/scripts/extensions.js";
 import { characters, this_chid, getRequestHeaders, saveSettingsDebounced, eventSource, event_types } from "/script.js";
 import { defaultSettings, extensionName } from "../utils/settings.js";
 import { testConcurrentApiConnection, fetchConcurrentModels } from '../core/api/ConcurrentApi.js';
-import { safeLorebooks, safeCharLorebooks, safeLorebookEntries } from "../core/tavernhelper-compatibility.js";
+import { safeLorebooks } from "../core/tavernhelper-compatibility.js";
+import { isMemoryEntryChecked, readMemoryWorldbookEntries, resolveMemoryWorldbookSelection } from '../core/lore.js';
+import { SCOPED_WORLDBOOK_MODE, isScopedWorldbookName } from '../core/historiography/scoped-worldbook.js';
+import { summaryWorldbookLinker } from '../core/historiography/summary-worldbook-link-runtime.js';
 import { createDrawer } from '../ui/drawer.js';
 import { pluginAuthStatus } from "../utils/auth.js";
 import { configManager } from '../utils/config/ConfigManager.js';
@@ -98,7 +101,8 @@ export function opt_saveAllSettings() {
     if (panel.length === 0) return;
 
     console.log(`[${extensionName}] 手动触发所有剧情优化设置的保存...`);
-    panel.find('input[type="checkbox"], input[type="radio"], input[type="text"], input[type="password"], textarea, select').trigger('change.amily2_opt');
+    panel.find('input[type="checkbox"], input[type="radio"], input[type="text"], input[type="password"], textarea, select')
+        .not('#amily2_opt_worldbook_checkbox_list input').trigger('change.amily2_opt');
 
     panel.find('input[type="range"]').trigger('change.amily2_opt');
 
@@ -139,26 +143,8 @@ const opt_characterSpecificSettings = [
 
 async function opt_saveSetting(key, value) {
     if (opt_characterSpecificSettings.includes(key)) {
-        const character = characters[this_chid];
-        if (!character) return;
-
-        if (!character.data.extensions) character.data.extensions = {};
-        if (!character.data.extensions[extensionName]) character.data.extensions[extensionName] = {};
-
-        character.data.extensions[extensionName][key] = value;
-
         try {
-            const response = await fetch('/api/characters/merge-attributes', {
-                method: 'POST',
-                headers: getRequestHeaders(),
-                body: JSON.stringify({
-                    avatar: character.avatar,
-                    data: { extensions: { [extensionName]: character.data.extensions[extensionName] } }
-                })
-            });
-
-            if (!response.ok) throw new Error(`API call failed with status: ${response.status}`);
-            console.log(`[${extensionName}] 角色卡设置已更新: ${key} ->`, value);
+            return await summaryWorldbookLinker.savePreference(getContext(), key, value);
         } catch (error) {
             console.error(`[${extensionName}] 保存角色数据失败:`, error);
             toastr.error(t('memoryUi.characterSaveFailed'));
@@ -216,10 +202,37 @@ function opt_bindSlider(panel, sliderId, displayId) {
     });
 }
 
+let worldbookListLoadVersion = 0;
+let worldbookEntryLoadVersion = 0;
+let currentWorldbookEntryView = null;
+const worldbookRowOwners = new WeakMap();
+
+function opt_worldbookPickerRows({ bookNames, selectedBooks, summaryBookName, missingSummaryBookName, summaryUnavailable }) {
+    const selected = new Set(selectedBooks);
+    const names = new Set([...bookNames, ...selectedBooks.filter(name => isScopedWorldbookName(name) || name === missingSummaryBookName)]);
+    const rows = [];
+    for (const name of names) {
+        const aliasOnly = isScopedWorldbookName(name);
+        const followsChat = name === summaryBookName && !summaryUnavailable && bookNames.includes(name);
+        const removeOnly = name === missingSummaryBookName || (aliasOnly && !followsChat);
+        const isChecked = selected.has(name);
+        if (removeOnly && !isChecked) continue;
+        rows.push({ name, aliasOnly, followsChat, removeOnly, isChecked });
+    }
+    return rows;
+}
+
 async function opt_loadWorldbooks(panel) {
+    const version = ++worldbookListLoadVersion;
     const container = panel.find('#amily2_opt_worldbook_checkbox_list');
+    const linkControls = panel.find('#amily2_opt_summary_worldbook_link_controls');
+    const linkButton = panel.find('#amily2_opt_link_summary_worldbook');
+    const context = getContext();
+    const avatar = context?.characters?.[context.characterId]?.avatar;
     const settings = opt_getMergedSettings();
-    const currentSelection = settings.plotOpt_selectedWorldbooks || [];
+    linkControls.prop('hidden', settings.historiographyStorageMode !== SCOPED_WORLDBOOK_MODE
+        || context?.groupId != null || !context?.characters?.[context?.characterId]);
+    linkButton.prop('disabled', true);
     container.empty();
 
     // 移除旧的搜索框以防重复
@@ -240,15 +253,21 @@ async function opt_loadWorldbooks(panel) {
     });
 
     try {
-        const lorebooks = await safeLorebooks();
-        if (!lorebooks || lorebooks.length === 0) {
+        const names = await safeLorebooks();
+        const selection = await resolveMemoryWorldbookSelection(
+            context, settings.plotOpt_selectedWorldbooks, names || [],
+        );
+        if (version !== worldbookListLoadVersion) return false;
+        const { bookNames, summaryBookName, summaryUnavailable } = selection;
+        linkButton.prop('disabled', summaryUnavailable || !summaryBookName || !bookNames.includes(summaryBookName));
+        const rows = opt_worldbookPickerRows(selection);
+        if (!rows.length) {
             container.html(`<p class="notes">${opt_memoryText('memoryUi.noBooks')}</p>`);
-            return;
+            return true;
         }
 
-        lorebooks.forEach(name => {
+        rows.forEach(({ name, aliasOnly, followsChat, removeOnly, isChecked }) => {
             const bookId = `amily2-opt-wb-check-${name.replace(/[^a-zA-Z0-9]/g, '-')}`;
-            const isChecked = currentSelection.includes(name);
 
             // Auto Select Logic
             const autoId = `amily2-opt-wb-auto-${name.replace(/[^a-zA-Z0-9]/g, '-')}`;
@@ -257,32 +276,43 @@ async function opt_loadWorldbooks(panel) {
             const item = $(`
                 <div class="amily2_opt_worldbook_list_item" style="display: flex; align-items: center; justify-content: space-between; padding-right: 5px;">
                     <div style="display: flex; align-items: center;">
-                        <input type="checkbox" id="${escapeHtml(bookId)}" value="${escapeHtml(name)}" ${isChecked ? 'checked' : ''} style="margin-right: 5px;">
+                        <input type="checkbox" id="${escapeHtml(bookId)}" value="${escapeHtml(name)}" ${isChecked ? 'checked' : ''} ${removeOnly ? 'data-remove-only' : ''} style="margin-right: 5px;">
                         <label for="${escapeHtml(bookId)}" style="margin-bottom: 0;">${escapeHtml(name)}</label>
                     </div>
-                     <div style="display: flex; align-items: center;" data-amily-i18n-title="memoryUi.autoSelectTip" title="${escapeHtml(t('memoryUi.autoSelectTip'))}">
+                     ${followsChat ? `<small class="notes">${opt_memoryText('memoryUi.scopedSummarySource')}</small>` : ''}
+                     ${removeOnly ? `<small class="notes">${opt_memoryText('memoryUi.unavailableScopedBookSelection')}</small>` : ''}
+                     ${aliasOnly || removeOnly ? '' : `<div style="display: flex; align-items: center;" data-amily-i18n-title="memoryUi.autoSelectTip" title="${escapeHtml(t('memoryUi.autoSelectTip'))}">
                         <input type="checkbox" class="amily2_opt_wb_auto_check" id="${escapeHtml(autoId)}" data-book="${escapeHtml(name)}" ${isAuto ? 'checked' : ''} style="margin-right: 5px;">
                         <label for="${escapeHtml(autoId)}" style="margin-bottom: 0; font-size: 0.9em; opacity: 0.8; cursor: pointer;">${opt_memoryText('memoryUi.selectAll')}</label>
-                    </div>
+                     </div>`}
                 </div>
             `);
+            worldbookRowOwners.set(item[0], avatar);
             container.append(item);
         });
     } catch (error) {
+        if (version !== worldbookListLoadVersion) return false;
         console.error(`[${extensionName}] 加载世界书失败:`, error);
         container.html(`<p class="notes" style="color:red;">${opt_memoryText('memoryUi.booksFailed')}</p>`);
         toastr.error(t('memoryUi.booksFailedToast'));
     }
+    return true;
 }
 
-async function opt_loadWorldbookEntries(panel) {
+function opt_beginWorldbookEntryLoad(panel) {
+    currentWorldbookEntryView = null;
+    panel.find('#amily2_opt_worldbook_entry_select_all, #amily2_opt_worldbook_entry_deselect_all').prop('disabled', true);
     const container = panel.find('#amily2_opt_worldbook_entry_list_container');
     const countDisplay = panel.find('#amily2_opt_worldbook_entry_count');
     container.html(`<p>${opt_memoryText('memoryUi.loadingEntries')}</p>`);
     countDisplay.removeAttr('data-amily-i18n data-memory-ui-params').text('');
-
-    // 移除旧的搜索框以防重复
     panel.find('#amily2_opt_worldbook_entry_search').remove();
+    return ++worldbookEntryLoadVersion;
+}
+
+async function opt_loadWorldbookEntries(panel, version = opt_beginWorldbookEntryLoad(panel)) {
+    const container = panel.find('#amily2_opt_worldbook_entry_list_container');
+    const countDisplay = panel.find('#amily2_opt_worldbook_entry_count');
     const searchBox = $(`<input type="text" id="amily2_opt_worldbook_entry_search" class="text_pole" data-amily-i18n-placeholder="memoryUi.searchEntries" placeholder="${escapeHtml(t('memoryUi.searchEntries'))}" style="width: 100%; margin-bottom: 10px;">`);
     container.before(searchBox);
 
@@ -290,7 +320,7 @@ async function opt_loadWorldbookEntries(panel) {
         const searchTerm = $(this).val().toLowerCase();
         let visibleCount = 0;
         container.find('.amily2_opt_worldbook_entry_item').each(function() {
-            const entryName = $(this).find('label').text().toLowerCase();
+            const entryName = $(this).find('label, .amily2-opt-entry-name').text().toLowerCase();
             if (entryName.includes(searchTerm)) {
                 $(this).show();
                 visibleCount++;
@@ -304,118 +334,123 @@ async function opt_loadWorldbookEntries(panel) {
 
     const settings = opt_getMergedSettings();
     const currentSource = settings.plotOpt_worldbookSource || 'character';
-    let bookNames = [];
-
-    if (currentSource === 'manual') {
-        bookNames = settings.plotOpt_selectedWorldbooks || [];
-    } else {
-
-        if (this_chid === -1 || !characters[this_chid]) {
-            container.html(`<p class="notes">${opt_memoryText('memoryUi.noCharacter')}</p>`);
-            countDisplay.removeAttr('data-amily-i18n data-memory-ui-params').text('');
-            return;
-        }
-        try {
-            const charLorebooks = await safeCharLorebooks({ type: 'all' });
-            if (charLorebooks.primary) bookNames.push(charLorebooks.primary);
-            if (charLorebooks.additional?.length) bookNames.push(...charLorebooks.additional);
-        } catch (error) {
-
-            console.error(`[${extensionName}] 获取角色世界书失败:`, error);
-            toastr.error(t('memoryUi.characterBooksFailed'));
-            container.html(`<p class="notes" style="color:red;">${opt_memoryText('memoryUi.characterBooksFailed')}</p>`);
-            return;
-        }
-    }
-
-    const selectedBooks = bookNames;
-    let enabledEntries = settings.plotOpt_enabledWorldbookEntries || {};
-    let totalEntries = 0;
-    let visibleEntries = 0;
-
-    if (selectedBooks.length === 0) {
-        container.html(`<p class="notes">${opt_memoryText('memoryUi.chooseBooksHelp')}</p>`);
+    const context = getContext();
+    const avatar = context?.characters?.[context.characterId]?.avatar;
+    if (currentSource !== 'manual' && this_chid === -1 && context?.groupId == null) {
+        container.html(`<p class="notes">${opt_memoryText('memoryUi.noCharacter')}</p>`);
         return;
     }
 
     try {
-        const allEntries = [];
-        for (const bookName of selectedBooks) {
-            const entries = await safeLorebookEntries(bookName);
-            entries.forEach(entry => {
-                allEntries.push({ ...entry, bookName });
-            });
+        const read = await readMemoryWorldbookEntries(context, {
+            source: currentSource, selectedBooks: settings.plotOpt_selectedWorldbooks,
+        });
+        const isCurrent = () => {
+            const live = getContext();
+            return version === worldbookEntryLoadVersion && avatar === live?.characters?.[live.characterId]?.avatar
+                && read?.isCurrent();
+        };
+        if (!isCurrent()) return;
+        if (!read.hasBooks) {
+            container.html(`<p class="notes">${opt_memoryText('memoryUi.chooseBooksHelp')}</p>`);
+            return;
         }
 
         // 根据用户要求，只显示默认启用的条目
-        const enabledOnlyEntries = allEntries.filter(entry => entry.enabled);
+        const enabledOnlyEntries = read.entries.filter(entry => entry.enabled);
+        const enabledEntries = settings.plotOpt_enabledWorldbookEntries || {};
 
         container.empty();
+        const { scopedBook } = read;
+        if (scopedBook) {
+            const key = scopedBook.unavailable ? 'memoryUi.scopedSummaryUnavailable'
+                : scopedBook.count ? 'memoryUi.scopedSummaryReady' : 'memoryUi.scopedSummaryEmpty';
+            container.append(`<p class="notes">${opt_memoryText(key, { name: scopedBook.name, count: scopedBook.count })}</p>`);
+        }
 
-        totalEntries = enabledOnlyEntries.length;
+        const totalEntries = enabledOnlyEntries.length;
 
         if (totalEntries === 0) {
-            container.html(`<p class="notes">${opt_memoryText('memoryUi.noEntries')}</p>`);
+            if (!scopedBook) container.html(`<p class="notes">${opt_memoryText('memoryUi.noEntries')}</p>`);
             opt_setMemoryText(countDisplay, 'memoryUi.zeroEntries');
             return;
         }
 
         enabledOnlyEntries.sort((a, b) => (a.comment || '').localeCompare(b.comment || '')).forEach(entry => {
+            const label = entry.comment ? escapeHtml(entry.comment) : opt_memoryText('memoryUi.untitledEntry');
+            if (entry.scopedSummary) {
+                container.append(`<div class="amily2_opt_worldbook_entry_item"><span class="amily2-opt-entry-name">${label}</span></div>`);
+                return;
+            }
             const entryId = `amily2-opt-entry-${entry.bookName.replace(/[^a-zA-Z0-9]/g, '-')}-${entry.uid}`;
 
             const isAuto = (settings.plotOpt_autoSelectWorldbooks || []).includes(entry.bookName);
             // If auto is enabled, the entry is forced enabled in logic, so show checked and disabled
-            const isChecked = isAuto || (enabledEntries[entry.bookName]?.includes(entry.uid) ?? true);
+            const isChecked = isAuto || isMemoryEntryChecked(entry, enabledEntries, true);
             const isDisabled = isAuto;
 
             const item = $(`
                 <div class="amily2_opt_worldbook_entry_item" style="display: flex; align-items: center;">
                     <input type="checkbox" id="${escapeHtml(entryId)}" data-book="${escapeHtml(entry.bookName)}" data-uid="${escapeHtml(String(entry.uid))}" ${isChecked ? 'checked' : ''} ${isDisabled ? 'disabled' : ''} style="margin-right: 5px;">
-                    <label for="${escapeHtml(entryId)}" data-amily-i18n-title="memoryUi.entryTip" data-memory-ui-title-params="${escapeHtml(JSON.stringify({ name: entry.bookName, uid: entry.uid }))}" title="${escapeHtml(t('memoryUi.entryTip', { name: entry.bookName, uid: entry.uid }))}" style="margin-bottom: 0; ${isDisabled ? 'opacity:0.7;' : ''}">${entry.comment ? escapeHtml(entry.comment) : opt_memoryText('memoryUi.untitledEntry')} ${isAuto ? `<span style="font-size:0.8em; opacity:0.6;">${opt_memoryText('memoryUi.autoSelected')}</span>` : ''}</label>
+                     <label for="${escapeHtml(entryId)}" data-amily-i18n-title="memoryUi.entryTip" data-memory-ui-title-params="${escapeHtml(JSON.stringify({ name: entry.bookName, uid: entry.uid }))}" title="${escapeHtml(t('memoryUi.entryTip', { name: entry.bookName, uid: entry.uid }))}" style="margin-bottom: 0; ${isDisabled ? 'opacity:0.7;' : ''}">${label} ${isAuto ? `<span style="font-size:0.8em; opacity:0.6;">${opt_memoryText('memoryUi.autoSelected')}</span>` : ''}</label>
                 </div>
             `);
             container.append(item);
         });
 
-        visibleEntries = container.children().length;
-        opt_setMemoryText(countDisplay, 'memoryUi.entryCount', { visible: visibleEntries, total: totalEntries });
+        opt_setMemoryText(countDisplay, 'memoryUi.entryCount', { visible: totalEntries, total: totalEntries });
+        if (avatar && container.find('input[type="checkbox"]').length) {
+            currentWorldbookEntryView = isCurrent;
+            panel.find('#amily2_opt_worldbook_entry_select_all, #amily2_opt_worldbook_entry_deselect_all').prop('disabled', false);
+        }
 
     } catch (error) {
+        if (version !== worldbookEntryLoadVersion) return;
         console.error(`[${extensionName}] 加载世界书条目失败:`, error);
         container.html(`<p class="notes" style="color:red;">${opt_memoryText('memoryUi.entriesFailed')}</p>`);
     }
 }
 
+async function opt_refreshWorldbooks(panel) {
+    const version = opt_beginWorldbookEntryLoad(panel);
+    if (await opt_loadWorldbooks(panel) && version === worldbookEntryLoadVersion) {
+        await opt_loadWorldbookEntries(panel, version);
+    }
+}
 
-function opt_saveEnabledEntries() {
+
+function opt_saveEnabledEntries(checkAll) {
+    if (!currentWorldbookEntryView?.()) return;
     const panel = $('#amily2_plot_optimization_panel');
-    let enabledEntries = {};
+    const settings = opt_getMergedSettings();
+    const scoped = extension_settings[extensionName]?.historiographyStorageMode === SCOPED_WORLDBOOK_MODE;
+    // Filtering a legacy summary from the current view must not erase its stored selection.
+    const previous = scoped ? structuredClone(settings.plotOpt_enabledWorldbookEntries || {}) : {};
+    const enabledEntries = new Map(Object.entries(previous));
+    const selectedBooks = !scoped && settings.plotOpt_worldbookSource === 'manual'
+        ? new Set(settings.plotOpt_selectedWorldbooks || []) : null;
 
-    panel.find('#amily2_opt_worldbook_entry_list_container input[type="checkbox"]').each(function() {
-        const bookName = $(this).data('book');
-        const uid = parseInt($(this).data('uid'));
-
-        if (!enabledEntries[bookName]) {
-            enabledEntries[bookName] = [];
-        }
-
-        if ($(this).is(':checked')) {
-            enabledEntries[bookName].push(uid);
-        }
+    const checkboxes = panel.find('#amily2_opt_worldbook_entry_list_container input[type="checkbox"]');
+    if (typeof checkAll === 'boolean') checkboxes.prop('checked', checkAll);
+    const changesByBook = new Map();
+    checkboxes.each(function() {
+        const bookName = this.getAttribute('data-book');
+        if (selectedBooks && !selectedBooks.has(bookName)) return;
+        const uid = parseInt(this.getAttribute('data-uid'), 10);
+        if (!changesByBook.has(bookName)) changesByBook.set(bookName, new Map());
+        const changes = changesByBook.get(bookName);
+        changes.set(String(uid), this.checked ? uid : null);
     });
 
-    const settings = opt_getMergedSettings();
-
-    if (settings.plotOpt_worldbookSource === 'manual') {
-        const selectedBooks = settings.plotOpt_selectedWorldbooks || [];
-        Object.keys(enabledEntries).forEach(bookName => {
-            if (!selectedBooks.includes(bookName)) {
-                delete enabledEntries[bookName];
-            }
-        });
+    for (const [bookName, changes] of changesByBook) {
+        const retained = (enabledEntries.get(bookName) || []).filter(uid => !changes.has(String(uid)));
+        for (const uid of changes.values()) {
+            if (uid !== null) retained.push(uid);
+        }
+        enabledEntries.set(bookName, retained);
     }
 
-    opt_saveSetting('plotOpt_enabledWorldbookEntries', enabledEntries);
+    opt_saveSetting('plotOpt_enabledWorldbookEntries', Object.fromEntries(enabledEntries));
 }
 
 
@@ -644,6 +679,8 @@ function opt_loadSettings(panel) {
     panel.find('#amily2_opt_ejs_enabled').prop('checked', settings.plotOpt_ejsEnabled);
     panel.find(`input[name="amily2_opt_worldbook_source"][value="${settings.plotOpt_worldbookSource || 'character'}"]`).prop('checked', true);
     panel.find('#amily2_opt_worldbook_enabled').prop('checked', settings.plotOpt_worldbookEnabled);
+    panel.find('#amily2_opt_auto_link_summary_worldbook').prop('checked',
+        extension_settings[extensionName]?.plotOpt_autoLinkSummaryWorldbook === true);
     panel.find('#amily2_opt_new_memory_logic_enabled').prop('checked', settings.plotOpt_newMemoryLogicEnabled);
     // T-013：top_p / presence / frequency 死配置移除（UI 控件早已不存在、请求路径从未消费；
     // 要调这些参数请用 API 连接配置的自定义参数）。存量旧值由 clearLegacyConfig 清理。
@@ -683,9 +720,7 @@ function opt_loadSettings(panel) {
     opt_bindSlider(panel, '#amily2_opt_worldbook_char_limit', '#amily2_opt_worldbook_char_limit_value');
     opt_bindSlider(panel, '#amily2_opt_context_limit', '#amily2_opt_context_limit_value');
 
-    opt_loadWorldbooks(panel).then(() => {
-        opt_loadWorldbookEntries(panel);
-    });
+    void opt_refreshWorldbooks(panel);
 
 }
 
@@ -916,8 +951,7 @@ function opt_loadConcurrentWorldbookSettings() {
     enabledCheckbox.trigger('change');
 }
 
-function bindConcurrentWorldbookEvents() {
-    const panel = $('#amily2_plot_optimization_panel');
+function bindConcurrentWorldbookEvents(panel) {
     if (panel.length === 0) return;
 
     const settings = extension_settings[extensionName] || {};
@@ -939,37 +973,45 @@ function bindConcurrentWorldbookEvents() {
         }
     }
 
+    let loadVersion = 0;
     async function loadConcurrentWorldbooks() {
+        const version = ++loadVersion;
         bookListContainer.html(`<p class="notes">${opt_memoryText('memoryUi.loading')}</p>`);
         try {
-            const lorebooks = await safeLorebooks();
+            const names = await safeLorebooks();
+            const selection = await resolveMemoryWorldbookSelection(
+                getContext(), settings.plotOpt_concurrentSelectedWorldbooks, names || [],
+            );
+            if (version !== loadVersion) return;
             bookListContainer.empty();
-            if (!lorebooks || lorebooks.length === 0) {
+            const rows = opt_worldbookPickerRows(selection);
+            if (!rows.length) {
                 bookListContainer.html(`<p class="notes">${opt_memoryText('memoryUi.noBooks')}</p>`);
                 return;
             }
-            const selectedBooks = settings.plotOpt_concurrentSelectedWorldbooks || [];
             const autoSelectedBooks = settings.plotOpt_concurrentAutoSelectWorldbooks || [];
-            lorebooks.forEach(name => {
+            rows.forEach(({ name, aliasOnly, followsChat, removeOnly, isChecked }) => {
                 const bookId = `amily2-opt-concurrent-wb-check-${name.replace(/[^a-zA-Z0-9]/g, '-')}`;
                 const autoId = `amily2-opt-concurrent-wb-auto-${name.replace(/[^a-zA-Z0-9]/g, '-')}`;
-                const isChecked = selectedBooks.includes(name);
                 const isAuto = autoSelectedBooks.includes(name);
                 const item = $(`
                     <div class="amily2_opt_worldbook_list_item" style="display: flex; align-items: center; justify-content: space-between; padding-right: 5px;">
                         <div style="display: flex; align-items: center;">
-                            <input type="checkbox" id="${escapeHtml(bookId)}" value="${escapeHtml(name)}" ${isChecked ? 'checked' : ''} style="margin-right: 5px;">
+                            <input type="checkbox" id="${escapeHtml(bookId)}" value="${escapeHtml(name)}" ${isChecked ? 'checked' : ''} ${removeOnly ? 'data-remove-only' : ''} style="margin-right: 5px;">
                             <label for="${escapeHtml(bookId)}" style="margin-bottom: 0;">${escapeHtml(name)}</label>
                         </div>
-                        <div style="display: flex; align-items: center;" data-amily-i18n-title="memoryUi.autoSelectTip" title="${escapeHtml(t('memoryUi.autoSelectTip'))}">
+                        ${followsChat ? `<small class="notes">${opt_memoryText('memoryUi.scopedSummarySource')}</small>` : ''}
+                        ${removeOnly ? `<small class="notes">${opt_memoryText('memoryUi.unavailableScopedBookSelection')}</small>` : ''}
+                        ${aliasOnly || removeOnly ? '' : `<div style="display: flex; align-items: center;" data-amily-i18n-title="memoryUi.autoSelectTip" title="${escapeHtml(t('memoryUi.autoSelectTip'))}">
                             <input type="checkbox" class="amily2_opt_concurrent_wb_auto_check" id="${escapeHtml(autoId)}" data-book="${escapeHtml(name)}" ${isAuto ? 'checked' : ''} style="margin-right: 5px;">
                             <label for="${escapeHtml(autoId)}" style="margin-bottom: 0; font-size: 0.9em; opacity: 0.8; cursor: pointer;">${opt_memoryText('memoryUi.selectAll')}</label>
-                        </div>
+                        </div>`}
                     </div>
                 `);
                 bookListContainer.append(item);
             });
         } catch (error) {
+            if (version !== loadVersion) return;
             console.error(`[${extensionName}] 加载并发世界书失败:`, error);
             bookListContainer.html(`<p class="notes" style="color:red;">${opt_memoryText('memoryUi.booksFailed')}</p>`);
         }
@@ -1012,6 +1054,7 @@ function bindConcurrentWorldbookEvents() {
         if (!extension_settings[extensionName]) extension_settings[extensionName] = {};
         extension_settings[extensionName].plotOpt_concurrentSelectedWorldbooks = selected;
         saveSettingsDebounced();
+        if (this.hasAttribute('data-remove-only')) void loadConcurrentWorldbooks();
     });
 
     bookListContainer.on('change', '.amily2_opt_concurrent_wb_auto_check', function() {
@@ -1031,6 +1074,9 @@ function bindConcurrentWorldbookEvents() {
         extension_settings[extensionName].plotOpt_concurrentWorldbookCharLimit = parseInt(value, 10);
         saveSettingsDebounced();
     });
+    return () => {
+        if (sourceRadios.filter(':checked').val() === 'manual') void loadConcurrentWorldbooks();
+    };
 }
 
 function opt_purgeGarbageKeys() {
@@ -1232,12 +1278,14 @@ function bindCustomBlockEvents(panel) {
     });
 }
 
-export function initializePlotOptimizationBindings() {
-    const panel = $('#amily2_plot_optimization_panel');
-    if (panel.length === 0 || panel.data('events-bound')) {
-        return;
-    }
+export function initializePlotOptimizationBindings(panelElement = '#amily2_plot_optimization_panel') {
+    const panel = $(panelElement);
+    if (panel.length === 0) return;
+    if (!panel.data('events-bound')) bindPlotOptimizationPanel(panel);
+    return panel.data('bindWorldbookEvents')?.();
+}
 
+function bindPlotOptimizationPanel(panel) {
     opt_purgeGarbageKeys();
     try {
         const settings = extension_settings[extensionName];
@@ -1358,32 +1406,58 @@ export function initializePlotOptimizationBindings() {
     bindConcurrentApiEvents();
     bindConcurrentPromptEvents();
     opt_loadConcurrentWorldbookSettings(); // Load settings
-    bindConcurrentWorldbookEvents(); // Then bind events
+    const refreshConcurrentBooks = bindConcurrentWorldbookEvents(panel);
 
-    eventSource.on(event_types.CHAT_CHANGED, () => {
-        console.log(`[${extensionName}] 检测到角色/聊天切换，正在刷新剧情优化设置UI...`);
-        opt_loadSettings(panel);
-    });
-
+    const refreshBookLists = () => {
+        void opt_refreshWorldbooks(panel);
+        refreshConcurrentBooks?.();
+    };
     const refreshWorldbookUI = () => {
         if (panel.is(':visible')) {
             console.log(`[${extensionName}] 检测到世界书变更，正在刷新列表...`);
-            opt_loadWorldbooks(panel).then(() => {
-                opt_loadWorldbookEntries(panel);
-            });
+            refreshBookLists();
         }
     };
 
-    // WORLDINFO_UPDATED 由 ST saveWorldInfo 统一发出（含条目增删改），单挂它即可；
-    // ST 无 WORLDINFO_ENTRY_CREATED/UPDATED/DELETED 事件（1.13.5–1.18.0 已核实）
-    eventSource.on(event_types.WORLDINFO_UPDATED, refreshWorldbookUI);
+    const onLorebookCreated = event => {
+        if (event.detail?.scopedSummary) refreshBookLists();
+        else refreshWorldbookUI();
+    };
+    let disposeWorldbookEvents;
+    panel.data('bindWorldbookEvents', () => {
+        disposeWorldbookEvents?.();
+        let active = true;
+        const onChatChanged = () => {
+            if (!active) return;
+            console.log(`[${extensionName}] 检测到角色/聊天切换，正在刷新剧情优化设置UI...`);
+            opt_loadSettings(panel);
+            refreshConcurrentBooks?.();
+        };
+        const onWorldInfoUpdated = () => {
+            if (active) refreshWorldbookUI();
+        };
+        eventSource.on(event_types.CHAT_CHANGED, onChatChanged);
+        eventSource.on(event_types.WORLDINFO_UPDATED, onWorldInfoUpdated);
+        document.addEventListener('amily-lorebook-created', onLorebookCreated);
+        document.addEventListener('amily2-historiography-storage-mode-changed', refreshBookLists);
+        disposeWorldbookEvents = () => {
+            if (!active) return;
+            active = false;
+            eventSource.removeListener(event_types.CHAT_CHANGED, onChatChanged);
+            eventSource.removeListener(event_types.WORLDINFO_UPDATED, onWorldInfoUpdated);
+            document.removeEventListener('amily-lorebook-created', onLorebookCreated);
+            document.removeEventListener('amily2-historiography-storage-mode-changed', refreshBookLists);
+        };
+        return disposeWorldbookEvents;
+    });
 
-    const handleSettingChange = function(element) {
+    const handleSettingChange = async function(element) {
         const el = $(element);
         const rawName = element.name || element.id || '';
         // 仅处理下划线前缀的真实设置项；动态生成的世界书/条目复选框用连字符命名（amily2-opt-wb-*、amily2-opt-entry-*），
         // 它们有自己的专属 handler，若被此处捕获会生成 plotOpt_amily2-opt-... 的垃圾 key 污染 settings
         if (!rawName.startsWith('amily2_opt_')) return;
+        if (element.type === 'radio' && !element.checked) return;
         const key_part = rawName.replace('amily2_opt_', '');
         const key = 'plotOpt_' + key_part.replace(/_([a-z])/g, (g) => g[1].toUpperCase());
 
@@ -1400,13 +1474,16 @@ export function initializePlotOptimizationBindings() {
             if (value !== '') value = parseInt(value, 10);
         }
 
-        if (value !== '' || element.type === 'checkbox') {
-             opt_saveSetting(key, value);
-        }
-
         if (element.name === 'amily2_opt_worldbook_source') {
-            opt_updateWorldbookSourceVisibility(panel, value);
-            opt_loadWorldbookEntries(panel);
+            if (await opt_saveSetting(key, value) === 'saved') {
+                opt_updateWorldbookSourceVisibility(panel, opt_getMergedSettings().plotOpt_worldbookSource || 'character');
+                await opt_refreshWorldbooks(panel);
+            } else {
+                const source = opt_getMergedSettings().plotOpt_worldbookSource || 'character';
+                panel.find(`input[name="amily2_opt_worldbook_source"][value="${source}"]`).prop('checked', true);
+            }
+        } else if (value !== '' || element.type === 'checkbox') {
+            void opt_saveSetting(key, value);
         }
     };
     const allInputSelectors = [
@@ -1415,8 +1492,9 @@ export function initializePlotOptimizationBindings() {
         'input[type="range"]', 'input[type="number"]'
     ].join(', ');
 
-    panel.on('input.amily2_opt change.amily2_opt', allInputSelectors, function() {
-        handleSettingChange(this);
+    panel.on('input.amily2_opt change.amily2_opt', allInputSelectors, function(event) {
+        if (event.type === 'input' && (this.type === 'checkbox' || this.type === 'radio')) return;
+        void handleSettingChange(this);
     });
 
 
@@ -1505,33 +1583,64 @@ export function initializePlotOptimizationBindings() {
     panel.data('events-bound', true);
     console.log(`[${extensionName}] 剧情优化UI事件已成功绑定，自动保存已激活。`);
 
-    panel.on('click.amily2_opt', '#amily2_opt_refresh_worldbooks', () => {
-        opt_loadWorldbooks(panel).then(() => {
-            opt_loadWorldbookEntries(panel);
-        });
-    });
+    panel.on('click.amily2_opt', '#amily2_opt_refresh_worldbooks', () => opt_refreshWorldbooks(panel));
 
+    panel.on('click.amily2_opt', '#amily2_opt_link_summary_worldbook', async function() {
+        try {
+            const status = await summaryWorldbookLinker.linkExisting(getContext());
+            if (status === 'linked' || status === 'already-linked') {
+                toastr.success(t('memoryUi.linkSummaryBookDone'));
+                await opt_refreshWorldbooks(panel);
+            } else if (status === 'unavailable') {
+                toastr.info(t('memoryUi.linkSummaryBookUnavailable'));
+            }
+        } catch {
+            toastr.error(t('memoryUi.characterSaveFailed'));
+        }
+    });
 
     // Manual Selection Change
     panel.on('change.amily2_opt', '#amily2_opt_worldbook_checkbox_list input[type="checkbox"]:not(.amily2_opt_wb_auto_check)', async function() {
-        const selected = [];
-        panel.find('#amily2_opt_worldbook_checkbox_list input[type="checkbox"]:not(.amily2_opt_wb_auto_check):checked').each(function() {
-            selected.push($(this).val());
-        });
-
-        await opt_saveSetting('plotOpt_selectedWorldbooks', selected);
-        await opt_loadWorldbookEntries(panel);
+        const context = getContext();
+        const avatar = context?.characters?.[context.characterId]?.avatar;
+        if (!avatar || avatar !== worldbookRowOwners.get(this.closest('.amily2_opt_worldbook_list_item'))) {
+            await opt_refreshWorldbooks(panel);
+            return;
+        }
+        const version = worldbookListLoadVersion;
+        const removeOnly = this.hasAttribute('data-remove-only');
+        if (removeOnly) this.disabled = true;
+        let status;
+        try {
+            status = await summaryWorldbookLinker.setBookSelected(context, this.value, this.checked);
+        } catch {
+            toastr.error(t('memoryUi.characterSaveFailed'));
+        }
+        const current = getContext();
+        if (avatar !== current?.characters?.[current.characterId]?.avatar) return;
+        if (status === 'saved' && version === worldbookListLoadVersion && !removeOnly) {
+            await opt_loadWorldbookEntries(panel);
+        } else {
+            await opt_refreshWorldbooks(panel);
+        }
     });
 
     // Auto Selection Change
     panel.on('change.amily2_opt', '#amily2_opt_worldbook_checkbox_list input.amily2_opt_wb_auto_check', async function() {
+        const context = getContext();
+        const avatar = context?.characters?.[context.characterId]?.avatar;
+        if (!avatar || avatar !== worldbookRowOwners.get(this.closest('.amily2_opt_worldbook_list_item'))) {
+            await opt_refreshWorldbooks(panel);
+            return;
+        }
         const autoSelected = [];
         panel.find('#amily2_opt_worldbook_checkbox_list input.amily2_opt_wb_auto_check:checked').each(function() {
             autoSelected.push($(this).data('book'));
         });
 
         await opt_saveSetting('plotOpt_autoSelectWorldbooks', autoSelected);
-        await opt_loadWorldbookEntries(panel);
+        const live = getContext();
+        if (avatar === live?.characters?.[live.characterId]?.avatar) await opt_loadWorldbookEntries(panel);
     });
 
     panel.on('change.amily2_opt', '#amily2_opt_worldbook_entry_list_container input[type="checkbox"]', () => {
@@ -1539,13 +1648,11 @@ export function initializePlotOptimizationBindings() {
     });
 
     panel.on('click.amily2_opt', '#amily2_opt_worldbook_entry_select_all', () => {
-        panel.find('#amily2_opt_worldbook_entry_list_container input[type="checkbox"]').prop('checked', true);
-        opt_saveEnabledEntries();
+        opt_saveEnabledEntries(true);
     });
 
     panel.on('click.amily2_opt', '#amily2_opt_worldbook_entry_deselect_all', () => {
-        panel.find('#amily2_opt_worldbook_entry_list_container input[type="checkbox"]').prop('checked', false);
-        opt_saveEnabledEntries();
+        opt_saveEnabledEntries(false);
     });
 }
 

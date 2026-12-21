@@ -274,8 +274,10 @@ function syncActiveRouteFromDOM() {
             if (!item.panel) continue;
             const panelEl = document.getElementById(item.panel);
             if (panelEl && panelEl.style.display !== 'none') {
+                // Browsing another mobile category does not change the open panel.
+                // A delayed click sync must not pull the user back to its category.
+                if (activeRouteId !== item.id) activeMobileGroupId = group.id;
                 activeRouteId = item.id;
-                activeMobileGroupId = group.id;
                 root.setAttribute('data-amily2-route-view', 'module');
                 updateActiveNavUI(navEl);
                 return;
@@ -287,8 +289,8 @@ function syncActiveRouteFromDOM() {
     if (mainFeatures && mainFeatures.style.display !== 'none') {
         const currentView = root.getAttribute('data-amily2-route-view');
         if (currentView === 'settings') {
+            if (activeRouteId !== 'settings') activeMobileGroupId = 'system';
             activeRouteId = 'settings';
-            activeMobileGroupId = 'system';
         } else {
             activeRouteId = 'home';
             root.setAttribute('data-amily2-route-view', 'home');
@@ -336,6 +338,7 @@ export function initRouterShell() {
 
         // Sync active sidebar highlight across back buttons, async warning modals, and cross-panel jumps
         document.addEventListener('click', (event) => {
+            if (event.target?.closest?.('[data-am2-mobile-group]')) return;
             const backBtn = event.target?.closest?.('[id^="amily2_back_to_main"], #amily2_renderer_back_button, #amily2_sfigen_back_to_main');
             if (backBtn) {
                 activeRouteId = 'home';

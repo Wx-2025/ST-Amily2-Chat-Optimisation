@@ -33,35 +33,35 @@ const PROFILE_TEMPLATE_KEYS = Object.freeze({
 /**
  * @returns {string}
  */
-export function getBatchFillerRuleTemplate() {
+export function getBatchFillerRuleTemplate(groupId) {
     return getActiveTemplate(
         PROFILE_TEMPLATE_KEYS.rule,
-        getGlobalBatchFillerRuleTemplate(),
+        getGlobalBatchFillerRuleTemplate(), groupId,
     );
 }
 
 /**
  * @param {string} template
  */
-export function saveBatchFillerRuleTemplate(template) {
-    return saveActiveTemplate(PROFILE_TEMPLATE_KEYS.rule, template, saveGlobalBatchFillerRuleTemplate);
+export function saveBatchFillerRuleTemplate(template, groupId) {
+    return saveActiveTemplate(PROFILE_TEMPLATE_KEYS.rule, template, saveGlobalBatchFillerRuleTemplate, groupId);
 }
 
 /**
  * @returns {string}
  */
-export function getBatchFillerFlowTemplate() {
+export function getBatchFillerFlowTemplate(groupId) {
     return getActiveTemplate(
         PROFILE_TEMPLATE_KEYS.flow,
-        getGlobalBatchFillerFlowTemplate(),
+        getGlobalBatchFillerFlowTemplate(), groupId,
     );
 }
 
 /**
  * @param {string} template
  */
-export function saveBatchFillerFlowTemplate(template) {
-    return saveActiveTemplate(PROFILE_TEMPLATE_KEYS.flow, template, saveGlobalBatchFillerFlowTemplate);
+export function saveBatchFillerFlowTemplate(template, groupId) {
+    return saveActiveTemplate(PROFILE_TEMPLATE_KEYS.flow, template, saveGlobalBatchFillerFlowTemplate, groupId);
 }
 
 /**
@@ -136,30 +136,36 @@ export function getAiTemplate() {
     return getAiFlowTemplateForInjection();
 }
 
-function getActiveTemplate(key, fallback) {
+function getActiveTemplate(key, fallback, groupId) {
     const context = getContext();
     if (!context?.chatMetadata?.amily2_table_state) return fallback;
     const profile = readChatTableState(context)?.profile;
-    const value = profile?.templates?.[key];
+    const value = profile?.meta?.groupTemplates?.[groupId]?.[key] ?? profile?.templates?.[key];
     return typeof value === 'string' ? value : fallback;
 }
 
 // 'chat' confirms durable persistence; 'global' only schedules the legacy host
 // settings save. Callers must not describe the latter as a durable receipt.
-async function saveActiveTemplate(key, template, saveGlobal) {
+async function saveActiveTemplate(key, template, saveGlobal, groupId) {
     const context = getContext();
+    const scoped = groupId?.startsWith('user:');
+    if (scoped && !context?.chatMetadata?.amily2_table_state?.profile) {
+        throw Object.assign(new Error('Missing group profile.'), { code: 'TABLE_TEMPLATE_SAVE_FAILED' });
+    }
     if (!context?.chatMetadata?.amily2_table_state) {
         saveGlobal(template);
         return 'global';
     }
     const envelope = readChatTableState(context);
+    if (scoped && !envelope?.profile) throw new Error('Invalid group profile.');
     if (!envelope?.profile) {
         saveGlobal(template);
         return 'global';
     }
 
-    const templates = envelope.profile.templates ?? {};
+    const templates = (scoped ? envelope.profile.meta?.groupTemplates?.[groupId] : envelope.profile.templates) ?? {};
     const profileTemplatePatch = {
+        ...(scoped ? { groupId } : {}),
         key, value: String(template ?? ''),
         expectedPresent: Object.hasOwn(templates, key),
         expectedValue: templates[key] ?? null,

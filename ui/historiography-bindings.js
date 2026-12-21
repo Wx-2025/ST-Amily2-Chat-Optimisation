@@ -21,7 +21,10 @@ import {
   confirmChatSummaryTransfer,
   exportChatSummaryTransferSource,
   exportRawChatLedger,
+  loadScopedWorldbookView,
 } from '../core/historiography/storage.js';
+import { isScopedWorldbookName, SCOPED_WORLDBOOK_MODE } from '../core/historiography/scoped-worldbook.js';
+import { chatIdFromContext, getChatContextEpoch } from '../core/table-system/infra/chat-scope.js';
 import { pluginAuthStatus } from '../utils/auth-state.js';
 import { configManager } from '../utils/config/ConfigManager.js';
 import { ruleProfileManager, resolveHistoriographyRuleConfig } from '../utils/config/RuleProfileManager.js';
@@ -94,15 +97,21 @@ let unsubscribeChatClear = () => {};
 let unsubscribeCardInheritance = () => {};
 
 function buildLedgerStatusHtml(status) {
+  const bookTitle = status.bookDisplayName
+    ? `<strong>${_escapeHtml(t('summaryWorkflow.scopedWorldbookCurrent', { book: status.bookDisplayName }))}</strong><br>`
+    : '';
+  const bookStatus = status.hasBackground
+    ? `${bookTitle}${_escapeHtml(t('summaryWorkflow.scopedBackgroundActive'))}<br>`
+    : bookTitle;
   if (!status.available) {
     const message = status.reason === 'no-target'
       ? t('summaryWorkflow.noTarget')
       : t('summaryWorkflow.noLedger', { protocol: t(status.protocol === HISTORIOGRAPHY_PROTOCOL_LEGACY
           ? 'summaryWorkflow.legacy' : 'summaryWorkflow.segmented') });
-    return `<small class="notes">${_escapeHtml(message)}</small>`;
+    return `<small class="notes">${bookStatus}${_escapeHtml(message)}</small>`;
   }
   if (status.protocol !== HISTORIOGRAPHY_PROTOCOL_SEGMENTED) {
-    return `<small class="notes"><strong>${_escapeHtml(t('summaryWorkflow.legacy'))}</strong><br>${_escapeHtml(t('summary.legacyProgress', {
+    return `<small class="notes">${bookStatus}<strong>${_escapeHtml(t('summaryWorkflow.legacy'))}</strong><br>${_escapeHtml(t('summary.legacyProgress', {
       floor: status.lastSummarizedFloor,
       compiled: status.compiledFloor,
       pending: status.pendingBlockCount,
@@ -114,7 +123,7 @@ function buildLedgerStatusHtml(status) {
     ? `<br><span style="color: var(--SmartThemeQuoteColor);">${_escapeHtml(t('summaryWorkflow.residentWarning', { over: residency.overBy, retained: residency.safetyLoadedTokens || 0 }))}</span>`
     : '';
   return `<small class="notes">
-    <strong>${_escapeHtml(t('summaryWorkflow.segmented'))}</strong> · revision ${_escapeHtml(status.revision)}<br>
+    ${bookStatus}<strong>${_escapeHtml(t('summaryWorkflow.segmented'))}</strong> · revision ${_escapeHtml(status.revision)}<br>
     ${_escapeHtml(t('summary.segmentedProgress', {
       floor: status.lastSummarizedFloor,
       segments: status.segmentCount,
@@ -128,6 +137,176 @@ function buildLedgerStatusHtml(status) {
       segments: residency.segmentTokens ?? 0,
     }))}${residentWarning}
   </small>`;
+}
+
+function getSelectedNativeWorldbookName() {
+  const index = Number.parseInt(document.getElementById('world_editor_select')?.value, 10);
+  return Number.isInteger(index) && index >= 0 ? world_names[index] || null : null;
+}
+
+function createNativeScopedSummaryRow(group, entry, enabled, open) {
+  const row = document.createElement('details');
+  row.dataset.floor = String(group.floor);
+  row.open = open;
+
+  const header = document.createElement('summary');
+  const state = document.createElement('span');
+  state.className = `fa-solid fa-fw ${enabled ? 'fa-toggle-on' : 'fa-toggle-off'}`;
+  state.setAttribute('role', 'switch');
+  state.setAttribute('aria-checked', String(enabled));
+  state.setAttribute('aria-readonly', 'true');
+  state.title = t(enabled ? 'summaryWorkflow.scopedNativeEntryOn' : 'summaryWorkflow.scopedNativeEntryOff');
+  state.setAttribute('aria-label', state.title);
+  const name = entry.title || t('summaryWorkflow.summary');
+  const title = group.floor > 0 ? t('summaryWorkflow.scopedNativeEntryFloor', { floor: group.floor, name }) : name;
+  const label = group.chatName ? `${group.chatName} · ${title}` : title;
+  header.append(state, ' ', label);
+
+  const body = document.createElement('textarea');
+  body.className = 'text_pole';
+  body.setAttribute('aria-label', label);
+  body.rows = 8;
+  body.readOnly = true;
+  body.value = entry.content;
+  row.append(header, body);
+  return row;
+}
+
+function bindNativeScopedSummaryStatus(getStatus, getInjectionMode, loadView) {
+  const selector = document.getElementById('world_editor_select');
+  const entries = document.getElementById('world_popup_entries_list');
+  if (!selector || !entries) return null;
+
+  const note = document.createElement('p');
+  note.id = 'amily2-native-worldinfo-summary';
+  note.className = 'notes';
+  note.setAttribute('role', 'status');
+  note.hidden = true;
+  const rows = document.createElement('div');
+  rows.id = 'amily2-native-scoped-entries';
+  const reveal = document.createElement('input');
+  reveal.id = 'amily2-native-shared-entries';
+  reveal.type = 'checkbox';
+  const revealLabel = document.createElement('label');
+  const revealText = document.createElement('span');
+  revealLabel.append(reveal, ' ', revealText);
+  revealLabel.hidden = true;
+  const style = document.createElement('style');
+  const hiddenRow = 'amily2-scoped-summary-hidden';
+  style.textContent = `#world_popup_entries_list .${hiddenRow} { display: none !important; }`;
+  entries.before(style, note, rows, revealLabel);
+
+  let bookName = null;
+  let sharedUids = new Set();
+  let ownedUids = new Set();
+  let requestStatus = null;
+  let view = null;
+  let requestId = 0;
+  let disposed = false;
+  const applyVisibility = () => {
+    const matching = bookName && bookName === getSelectedNativeWorldbookName();
+    for (const row of entries.querySelectorAll('.world_entry[uid]')) {
+      const uid = row.getAttribute('uid');
+      row.classList.toggle(hiddenRow, Boolean(matching && (ownedUids.has(uid) || (!reveal.checked && sharedUids.has(uid)))));
+    }
+    revealLabel.hidden = !matching || sharedUids.size === 0;
+  };
+  const observer = new document.defaultView.MutationObserver(applyVisibility);
+  observer.observe(entries, { childList: true });
+  reveal.addEventListener('change', applyVisibility);
+
+  const renderRows = () => {
+    if (!view) return;
+    const injecting = getInjectionMode() !== 'off';
+    const rendered = view.groups.flatMap(group => {
+      if (group.errorCode) {
+        const message = [group.chatName, t('summaryWorkflow.validationFailed', { error: group.errorCode })].filter(Boolean).join(' · ');
+        if (group.current) {
+          note.textContent = injecting ? message : message + ' ' + t('summaryWorkflow.scopedNativeInjectionOff');
+          return [];
+        }
+        const warning = document.createElement('p');
+        warning.className = 'notes';
+        warning.textContent = message;
+        return [warning];
+      }
+      return group.entries.map((entry, index) => createNativeScopedSummaryRow(group, entry, group.current && injecting,
+        group.current && index === group.entries.length - 1));
+    });
+    rows.replaceChildren(...rendered);
+    revealText.textContent = t('summaryWorkflow.scopedNativeSharedEntries');
+    applyVisibility();
+  };
+
+  const render = () => {
+    if (disposed) return;
+    const status = getStatus();
+    const selected = getSelectedNativeWorldbookName();
+    if (selected !== bookName || (status && status.bookDisplayName !== selected)) {
+      bookName = null;
+      sharedUids = new Set();
+      ownedUids = new Set();
+    }
+    note.hidden = !status?.bookDisplayName || status.bookDisplayName !== selected;
+    if (note.hidden) {
+      requestStatus = null;
+      view = null;
+      requestId++;
+      reveal.checked = false;
+      rows.replaceChildren();
+      applyVisibility();
+      note.textContent = '';
+      return;
+    }
+    bookName = selected;
+    let summary;
+    if (status.errorCode) summary = t('summaryWorkflow.validationFailed', { error: status.errorCode });
+    else if (status.available) summary = t('summaryWorkflow.scopedNativeProgress', { floor: status.lastSummarizedFloor });
+    else summary = t(status.hasBackground ? 'summaryWorkflow.scopedBackgroundActive' : 'summaryWorkflow.scopedNativeEmpty');
+    const injection = getInjectionMode() === 'off' ? t('summaryWorkflow.scopedNativeInjectionOff') : '';
+    note.textContent = [summary, injection].filter(Boolean).join(' ');
+    if (requestStatus === status) {
+      renderRows();
+      return;
+    }
+
+    requestStatus = status;
+    view = null;
+    const id = ++requestId;
+    rows.replaceChildren();
+    reveal.checked = false;
+    applyVisibility();
+    const isCurrent = () => id === requestId && getStatus() === status && getSelectedNativeWorldbookName() === selected;
+    return loadView(status.targetLorebookName).then(result => {
+      if (!isCurrent()) return;
+      view = result;
+      sharedUids = new Set(result.sharedUids);
+      ownedUids = new Set(result.ownedUids);
+      renderRows();
+    }).catch(() => {
+      if (isCurrent()) rows.textContent = t('summaryWorkflow.scopedNativeEntriesUnavailable');
+    });
+  };
+  // SillyTavern's Select2 also fires this event through jQuery.
+  const selection = $(selector);
+  selection.on('change.amily2ScopedSummary', render);
+  return {
+    render,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      requestId++;
+      observer.disconnect();
+      selection.off('change.amily2ScopedSummary', render);
+      reveal.removeEventListener('change', applyVisibility);
+      bookName = null;
+      applyVisibility();
+      style.remove();
+      rows.remove();
+      revealLabel.remove();
+      note.remove();
+    },
+  };
 }
 
 function _downloadHistoriographyDiagnostic(report) {
@@ -288,15 +467,7 @@ export function bindHistoriographyEvents() {
 
     initializeHistoriographyEditorProtection({
       loadBook: loadWorldInfo,
-      getSelectedBookName: () => {
-        const index = Number.parseInt(
-          document.getElementById('world_editor_select')?.value,
-          10,
-        );
-        return Number.isInteger(index) && index >= 0
-          ? world_names[index] || null
-          : null;
-      },
+      getSelectedBookName: getSelectedNativeWorldbookName,
       subscribeWorldInfoUpdated: callback => {
         const handler = (name, data) => callback(name, data);
         eventSource.on(event_types.WORLDINFO_UPDATED, handler);
@@ -357,6 +528,7 @@ export function bindHistoriographyEvents() {
     const smallTriggerThreshold = document.getElementById("amily2_mhb_small_trigger_count");
     const writeToLorebook = document.getElementById("historiography_write_to_lorebook");
     const ingestToRag = document.getElementById("historiography_ingest_to_rag");
+    const scopedOutputHelp = document.getElementById("historiography_scoped_output_help");
 
     smallExecuteBtn.addEventListener("click", () => {
         const start = parseInt(smallStartFloor.value, 10);
@@ -399,11 +571,13 @@ export function bindHistoriographyEvents() {
     });
 
     writeToLorebook.addEventListener("change", (event) => {
+        if (writeToLorebook.disabled) return;
         extension_settings[extensionName].historiographyWriteToLorebook = event.target.checked;
         saveSettings();
     });
 
     ingestToRag.addEventListener("change", (event) => {
+        if (ingestToRag.disabled) return;
         extension_settings[extensionName].historiographyIngestToRag = event.target.checked;
         saveSettings();
     });
@@ -412,8 +586,6 @@ export function bindHistoriographyEvents() {
     smallAutoEnable.checked = extension_settings[extensionName].historiographySmallAutoEnable ?? false;
     smallTriggerThreshold.value = extension_settings[extensionName].historiographySmallTriggerThreshold ?? 30;
     retentionCount.value = extension_settings[extensionName].historiographyRetentionCount ?? 5;
-    writeToLorebook.checked = extension_settings[extensionName].historiographyWriteToLorebook ?? true;
-    ingestToRag.checked = extension_settings[extensionName].historiographyIngestToRag ?? false;
 
     const autoSummaryInteractive = document.getElementById("historiography_auto_summary_interactive");
     autoSummaryInteractive.checked = extension_settings[extensionName].historiographyAutoSummaryInteractive ?? false;
@@ -486,9 +658,36 @@ export function bindHistoriographyEvents() {
     const refreshArchivesBtn = document.getElementById("amily2_mhb_refresh_archives");
     const restoreArchiveBtn = document.getElementById("amily2_mhb_restore_archive");
 
+    const getLedgerViewScope = () => {
+        const context = getContext();
+        const settings = extension_settings[extensionName];
+        return [context?.chat, context?.characterId, context?.groupId, chatIdFromContext(context),
+            getChatContextEpoch(), settings?.lorebookTarget, settings?.historiographyStorageMode];
+    };
+    const isCurrentLedgerViewScope = scope => {
+        const current = getLedgerViewScope();
+        return scope?.every((value, index) => value === current[index]) === true;
+    };
+    const archivesByKey = new Map();
+    let archiveScope = null;
+    let archiveRequest = 0;
+    const refreshArchiveScope = () => {
+        if (!archiveScope || isCurrentLedgerViewScope(archiveScope)) return;
+        archiveScope = null;
+        archiveRequest++;
+        archivesByKey.clear();
+        archiveSelector.innerHTML = `<option value="" data-amily-i18n="summaryWorkflow.refreshListPlease">${_escapeHtml(t('summaryWorkflow.refreshListPlease'))}</option>`;
+    };
+
     const updateArchiveList = async () => {
+        const request = ++archiveRequest;
+        archiveScope = getLedgerViewScope();
+        archivesByKey.clear();
         archiveSelector.innerHTML = `<option value="" data-amily-i18n="summaryWorkflow.loadingArchives">${_escapeHtml(t('summaryWorkflow.loadingArchives'))}</option>`;
         const archives = await getArchivedLedgers();
+        if (request !== archiveRequest) return;
+        refreshArchiveScope();
+        if (request !== archiveRequest) return;
         archiveSelector.innerHTML = ""; // 清空
         if (archives && archives.length > 0) {
             archives.forEach((arch) => {
@@ -496,6 +695,7 @@ export function bindHistoriographyEvents() {
                 option.value = arch.key;
                 option.textContent = arch.comment;
                 archiveSelector.appendChild(option);
+                archivesByKey.set(option.value, arch);
             });
         } else {
             archiveSelector.innerHTML = `<option value="" data-amily-i18n="summaryWorkflow.noArchives">${_escapeHtml(t('summaryWorkflow.noArchives'))}</option>`;
@@ -514,13 +714,14 @@ export function bindHistoriographyEvents() {
     refreshArchivesBtn.addEventListener("click", updateArchiveList);
 
     restoreArchiveBtn.addEventListener("click", async () => {
-        const selectedKey = archiveSelector.value;
-        if (!selectedKey) {
+        refreshArchiveScope();
+        const selected = archivesByKey.get(archiveSelector.value);
+        if (!selected) {
             toastr.warning(t('summaryWorkflow.selectArchive'), t('summaryWorkflow.summary'));
             return;
         }
         if (confirm(t('summaryWorkflow.confirmRestore'))) {
-            await restoreArchivedLedger(selectedKey);
+            await restoreArchivedLedger(selected);
             updateArchiveList(); // 回溯后刷新列表
         }
     });
@@ -560,6 +761,7 @@ export function bindHistoriographyEvents() {
     const historicalRestoreBtn = document.getElementById('historiography_restore_historical');
     let migrationPreviewSnapshot = null;
     let ledgerStatusSnapshot = null;
+    let nativeFailureStatus = null;
     let diagnosticSnapshot = null;
     const canSafelyEditLedger = status => status?.protocol
       === HISTORIOGRAPHY_PROTOCOL_SEGMENTED
@@ -591,7 +793,7 @@ export function bindHistoriographyEvents() {
         rollbackSegmentedBtn.disabled = true;
         retrySegmentVectorsBtn.disabled = true;
         safeEditBtn.disabled = true;
-        archiveCurrentBtn.disabled = false;
+        archiveCurrentBtn.disabled = status.storageMode === SCOPED_WORLDBOOK_MODE;
         restoreArchiveBtn.disabled = false;
         return;
       }
@@ -613,28 +815,30 @@ export function bindHistoriographyEvents() {
     };
 
     unsubscribeLedgerLocale();
+    unsubscribeLedgerStatus();
+    unsubscribeChatClear();
+    unsubscribeCardInheritance();
+    const nativeScopedStatus = bindNativeScopedSummaryStatus(
+      () => ledgerStatusSnapshot ?? nativeFailureStatus,
+      () => extension_settings[extensionName]?.historiographyChatInjection,
+      loadScopedWorldbookView,
+    );
     unsubscribeLedgerLocale = subscribeLocaleChange(() => {
       // A language switch must not change in-flight operation controls.
       if (ledgerStatusSnapshot && ledgerStatusBox.isConnected) {
         ledgerStatusBox.innerHTML = buildLedgerStatusHtml(ledgerStatusSnapshot);
+        nativeScopedStatus?.render();
       }
     });
 
-    unsubscribeLedgerStatus();
-    unsubscribeChatClear();
-    unsubscribeCardInheritance();
     const statusRefresh = createLedgerStatusRefresh({
       load: getHistoriographyLedgerStatus,
-      scope: () => {
-        const context = getContext();
-        return [context.chat, context.characterId, context.groupId,
-          context.getCurrentChatId?.(),
-          extension_settings[extensionName]?.lorebookTarget,
-          extension_settings[extensionName]?.historiographyStorageMode];
-      },
+      scope: getLedgerViewScope,
       connected: () => ledgerStatusBox.isConnected,
       loading: () => {
         ledgerStatusSnapshot = null;
+        nativeFailureStatus = null;
+        nativeScopedStatus?.render();
         ledgerStatusBox.innerHTML = `<small class="notes" data-amily-i18n="summaryWorkflow.validating">${_escapeHtml(t('summaryWorkflow.validating'))}</small>`;
         migrationPreviewSnapshot = null;
         diagnosticSnapshot = null;
@@ -648,9 +852,12 @@ export function bindHistoriographyEvents() {
       render: status => {
         ledgerStatusSnapshot = status;
         renderLedgerStatus(ledgerStatusSnapshot);
+        nativeScopedStatus?.render();
       },
       failed: error => {
         ledgerStatusSnapshot = null;
+        nativeFailureStatus = error.scopedWorldbookStatus ?? null;
+        nativeScopedStatus?.render();
         ledgerStatusBox.innerHTML = `<small class="notes" style="color: var(--SmartThemeQuoteColor);">${_escapeHtml(t('summaryWorkflow.validationFailed', { error: formatLedgerValidationError(error.message) }))}<br>${_escapeHtml(t('summaryWorkflow.validationAdvice'))}</small>`;
         previewMigrationBtn.disabled = true;
         rollbackSegmentedBtn.disabled = true;
@@ -661,8 +868,11 @@ export function bindHistoriographyEvents() {
     const refreshLedgerStatus = () => statusRefresh.refresh();
     let historicalScan = null;
     const storageMode = document.getElementById('historiography_storage_mode');
+    const scopedStorageHelp = document.getElementById('historiography_scoped_storage_help');
     const chatInjection = document.getElementById('historiography_chat_injection');
     const copySource = document.getElementById('historiography_copy_source');
+    const copyMethod = document.getElementById('historiography_copy_method');
+    const copyMethodControls = document.getElementById('historiography_copy_method_controls');
     const copyButton = document.getElementById('historiography_copy_to_chat');
     const exportCard = document.getElementById('historiography_export_card');
     const cardInheritance = bindCardSummaryInheritanceControl({
@@ -671,7 +881,7 @@ export function bindHistoriographyEvents() {
       getContext,
       eventSource,
       event_types,
-      getDestination: () => extension_settings[extensionName]?.historiographyStorageMode === 'chat' ? 'chat' : 'worldbook',
+      getDestination: () => extension_settings[extensionName]?.historiographyStorageMode ?? 'worldbook',
       onSaved: () => {
         void refreshLedgerStatus();
       },
@@ -740,33 +950,67 @@ export function bindHistoriographyEvents() {
       },
     });
     unsubscribeChatClear = () => { chatClear.dispose(); historyCleanup.dispose(); summaryComparison.dispose(); };
+    let copyViewScope = null;
     const renderStorage = () => {
       const settings = extension_settings[extensionName];
-      storageMode.value = settings.historiographyStorageMode === 'chat' ? 'chat' : 'worldbook';
+      const mode = settings.historiographyStorageMode;
+      const scoped = mode === SCOPED_WORLDBOOK_MODE;
+      const shared = !scoped && mode !== 'chat';
+      const keepScopedSelection = scoped && isCurrentLedgerViewScope(copyViewScope);
+      copyViewScope = scoped ? getLedgerViewScope() : null;
+      storageMode.value = shared ? 'worldbook' : mode;
+      scopedStorageHelp.hidden = !scoped;
+      scopedOutputHelp.hidden = !scoped;
+      writeToLorebook.checked = scoped || (settings.historiographyWriteToLorebook ?? true);
+      writeToLorebook.disabled = scoped;
+      ingestToRag.checked = !scoped && (settings.historiographyIngestToRag ?? false);
+      ingestToRag.disabled = scoped;
       chatInjection.value = settings.historiographyChatInjection || 'character';
-      const shared = storageMode.value === 'worldbook';
       document.getElementById('historiography_worldbook_target_controls').hidden = !shared;
       chatInjection.disabled = shared;
-      copyButton.disabled = shared;
+      copyMethodControls.hidden = !scoped;
+      if (!keepScopedSelection) copyMethod.value = 'background';
       exportCard.disabled = shared;
+      refreshArchiveScope();
       chatTransfers.refresh();
       chatClear.refresh();
       historyCleanup.refresh();
       summaryComparison.refresh();
       const selected = copySource.value;
-      copySource.replaceChildren(...world_names.map(name => new Option(name, name)));
-      if (world_names.includes(selected)) copySource.value = selected;
+      const sources = world_names.filter(name => !isScopedWorldbookName(name));
+      const choices = sources.map(name => new Option(name, name));
+      if (scoped) {
+        const empty = new Option(t('summaryWorkflow.scopedCopyPickSource'), '');
+        empty.dataset.amilyI18n = 'summaryWorkflow.scopedCopyPickSource';
+        choices.unshift(empty);
+      }
+      copySource.replaceChildren(...choices);
+      if ((!scoped || keepScopedSelection) && sources.includes(selected)) copySource.value = selected;
+      copySource.disabled = shared || sources.length === 0;
+      refreshCopyButton();
     };
+    let copyInFlight = false;
+    const refreshCopyButton = () => {
+      copyButton.disabled = copyInFlight || copySource.disabled || !copySource.value;
+    };
+    copySource.addEventListener('change', refreshCopyButton);
     renderStorage();
     storageMode.addEventListener('change', () => {
       historicalScan?.cancel();
       const selectedMode = storageMode.value;
       const apply = () => {
-        extension_settings[extensionName].historiographyStorageMode = selectedMode;
-        saveSettings(); renderStorage(); void refreshLedgerStatus();
+        const settings = extension_settings[extensionName];
+        if (settings.historiographyStorageMode === selectedMode) return;
+        settings.historiographyStorageMode = selectedMode;
+        saveSettings();
+        renderStorage();
+        document.dispatchEvent(new CustomEvent('amily2-historiography-storage-mode-changed', { detail: { mode: selectedMode } }));
+        void refreshLedgerStatus();
       };
-      showHtmlModal(t('summaryWorkflow.storageMode'), _escapeHtml(t(selectedMode === 'chat'
-        ? 'summaryWorkflow.chatStorageWarning' : 'summaryWorkflow.sharedStorageWarning')), {
+      const warning = selectedMode === SCOPED_WORLDBOOK_MODE
+        ? 'summaryWorkflow.scopedStorageWarning'
+        : selectedMode === 'chat' ? 'summaryWorkflow.chatStorageWarning' : 'summaryWorkflow.sharedStorageWarning';
+      showHtmlModal(t('summaryWorkflow.storageMode'), _escapeHtml(t(warning)), {
         onOk: apply, onCancel: renderStorage,
         onShow: dialog => {
           dialog[0].addEventListener('close', renderStorage, { once: true });
@@ -777,25 +1021,42 @@ export function bindHistoriographyEvents() {
     chatInjection.addEventListener('change', () => {
       extension_settings[extensionName].historiographyChatInjection = chatInjection.value;
       saveSettings();
+      nativeScopedStatus?.render();
     });
     copyButton.addEventListener('click', async () => {
-      copyButton.disabled = true;
+      if (copyButton.disabled) return;
+      copyInFlight = true;
+      refreshCopyButton();
       try {
-        const preview = await previewWorldbookToChat(copySource.value);
+        const scope = getLedgerViewScope();
+        const scoped = storageMode.value === SCOPED_WORLDBOOK_MODE;
+        const mode = scoped ? copyMethod.value : 'progress';
+        const preview = await previewWorldbookToChat(copySource.value, { mode });
+        if (!isCurrentLedgerViewScope(scope)) return;
+        const previewMessage = mode === 'background'
+          ? t('summaryWorkflow.scopedCopyBackgroundPreview', { book: preview.sourceBookName })
+          : t(scoped ? 'summaryWorkflow.scopedCopyProgressPreview' : 'summaryWorkflow.copyPreview',
+            { book: preview.sourceBookName, floor: preview.floor });
         showHtmlModal(t('summaryWorkflow.copyToChat'),
-          `<p>${_escapeHtml(t('summaryWorkflow.copyPreview', { book: preview.sourceBookName, floor: preview.floor }))}</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${_escapeHtml(preview.text)}</pre>`, {
+          `<p>${_escapeHtml(previewMessage)}</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${_escapeHtml(preview.text)}</pre>`, {
             onOk: () => {
               void copyWorldbookToChat(preview).then(() => {
-                toastr.success(t('summaryWorkflow.copiedToChat')); void refreshLedgerStatus();
+                 toastr.success(t(scoped ? 'summaryWorkflow.scopedCopiedToChat' : 'summaryWorkflow.copiedToChat'));
+                 void refreshLedgerStatus();
               }).catch(error => toastr.error(_escapeHtml(error.message)));
             },
           });
       } catch (error) { toastr.error(_escapeHtml(error.message)); }
-      finally { renderStorage(); }
+      finally { copyInFlight = false; renderStorage(); }
     });
     exportCard.addEventListener('click', () => {
+      const scope = getLedgerViewScope();
       showHtmlModal(t('summaryWorkflow.exportCard'), _escapeHtml(t('summaryWorkflow.exportCardConfirm')), {
         onOk: () => {
+          if (!isCurrentLedgerViewScope(scope)) {
+            toastr.warning(t('summaryWorkflow.previewTargetChanged'));
+            return;
+          }
           exportCard.disabled = true;
           void exportChatSummaryWorldbook().then(name => {
             toastr.success(_escapeHtml(t('summaryWorkflow.exportCardDone', { book: name })), '', { timeOut: 15000 });
@@ -823,6 +1084,7 @@ export function bindHistoriographyEvents() {
       historicalScan?.dispose();
       chatTransfers.dispose();
       statusRefresh.dispose();
+      nativeScopedStatus?.dispose();
       for (const type of hostEvents) {
         if (typeof eventSource.off === 'function') eventSource.off(type, refreshOnEvent);
         else eventSource.removeListener?.(type, refreshOnEvent);
@@ -1438,6 +1700,13 @@ export function bindHistoriographyEvents() {
       extension_settings[extensionName].historiographyVectorizeSummary = event.target.checked;
       saveSettings();
   });
+  const disposables = [unsubscribeLedgerLocale, unsubscribeLedgerStatus, unsubscribeChatClear, unsubscribeCardInheritance];
+  let disposed = false;
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    for (const dispose of disposables) dispose();
+  };
 }
 
 

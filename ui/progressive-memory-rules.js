@@ -1,5 +1,5 @@
 import { pmText } from '../core/progressive-memory/i18n.js';
-import { pmElement, pmField, pmSelect } from './progressive-memory-sources.js';
+import { pmElement, pmField, pmSelect, pmColumnField, fillColumnChecks, checkedColumnIds } from './progressive-memory-sources.js';
 
 export function deriveMemoryRuleGrants(rule, tables) {
     const trigger = tables.find(table => table.id === rule.trigger.tableId);
@@ -26,7 +26,7 @@ export function mountProgressiveMemoryRules(host, api) {
     }
     const config = store.memoryRules;
     const consumer = pmField(host, 'consumer', pmSelect(['progressive', 'memory-blocks', 'super-memory'].map(value => [value, pmText(value)]),
-        config.consumer, false, ['progressive', 'memory-blocks', 'super-memory']));
+        config.consumer, ['progressive', 'memory-blocks', 'super-memory']));
     consumer.addEventListener('change', () => {
         if (!window.confirm(pmText('confirmConsumer'))) { consumer.value = config.consumer; return; }
         api.getStore().memoryRules.consumer = consumer.value;
@@ -73,9 +73,9 @@ export function mountProgressiveMemoryRules(host, api) {
         const groupId = api.getStore().groupId;
         const tables = api.getTables().filter(table => table.groupId === groupId);
         const options = [['', pmText('choose')], ...tables.map(table => [table.id, table.name || table.id])];
-        const kind = pmField(editor, 'kind', pmSelect(['character', 'event'].map(id => [id, pmText(id)]), existing?.kind || 'character', false, ['character', 'event']));
-        const trigger = pmField(editor, 'trigger', pmSelect(options, existing?.trigger.tableId || '', false, ['choose']));
-        const match = pmField(editor, 'match', pmSelect(['all', 'any'].map(id => [id, pmText(id)]), existing?.trigger.match || 'all', false, ['all', 'any']));
+        const kind = pmField(editor, 'kind', pmSelect(['character', 'event'].map(id => [id, pmText(id)]), existing?.kind || 'character', ['character', 'event']));
+        const trigger = pmField(editor, 'trigger', pmSelect(options, existing?.trigger.tableId || '', ['choose']));
+        const match = pmField(editor, 'match', pmSelect(['all', 'any'].map(id => [id, pmText(id)]), existing?.trigger.match || 'all', ['all', 'any']));
         const conditions = pmElement('div');
         editor.append(conditions);
         const conditionInputs = [];
@@ -94,12 +94,11 @@ export function mountProgressiveMemoryRules(host, api) {
         button(editor, 'condition', 'plus', () => addCondition());
         for (const condition of existing?.trigger.conditions ?? [{}]) addCondition(condition);
         trigger.addEventListener('change', () => { conditions.replaceChildren(); conditionInputs.length = 0; addCondition(); refreshRoute(); });
-        const source = pmField(editor, 'source', pmSelect(options, existing?.source.tableId || '', false, ['choose']));
-        const columns = pmField(editor, 'columns', pmSelect([], [], true));
+        const source = pmField(editor, 'source', pmSelect(options, existing?.source.tableId || '', ['choose']));
+        const columns = pmColumnField(editor);
         function refreshColumns(ids = []) {
-            columns.replaceChildren();
             const table = tables.find(item => item.id === source.value);
-            for (const column of table?.columns ?? []) columns.add(new Option(column.label || column.id, column.id, false, ids.includes(column.id)));
+            fillColumnChecks(columns, table, ids);
         }
         refreshColumns(existing?.source.columnIds);
         const route = pmField(editor, 'route', pmSelect([], ''));
@@ -120,7 +119,7 @@ export function mountProgressiveMemoryRules(host, api) {
             const rule = { version: 1, id: existing?.id || crypto.randomUUID(), revision: (existing?.revision ?? 0) + 1,
                 enabled: true, kind: kind.value, trigger: { tableId: trigger.value, match: match.value,
                     conditions: conditionInputs.map(pair => ({ indexId: pair.index.value, values: JSON.parse(pair.values.value) })) },
-                source: { tableId: source.value, columnIds: Array.from(columns.selectedOptions, option => option.value) },
+                source: { tableId: source.value, columnIds: checkedColumnIds(columns) },
                 maxHops: route.value ? 1 : 0, ...(route.value ? { relationId: route.value } : {}),
                 budget: { results: Number(results.value), tokens: Number(tokens.value) } };
             return { rule, grants: deriveMemoryRuleGrants(rule, tables) };

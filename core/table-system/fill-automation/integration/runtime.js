@@ -174,7 +174,7 @@ export function createFillAutomationRuntime(options = {}) {
     function resolvePrompt(profile) {
         const prompt = typeof options.resolvePrompt === 'function'
             ? options.resolvePrompt(profile.promptRef, { profile, context: getContext() }) : profile.promptRef === 'table-filling'
-                ? { text: getBatchFillerRuleTemplate(), revision: 'global' } : null;
+                ? { text: getBatchFillerRuleTemplate(profile.tableGroupId), revision: 'global' } : null;
         if (!prompt || typeof prompt.text !== 'string' || !prompt.text.trim() || prompt.text.length > 65536
             || typeof prompt.revision !== 'string' || !prompt.revision) fail('FILL_PROMPT_UNAVAILABLE');
         return { text: prompt.text, revision: prompt.revision };

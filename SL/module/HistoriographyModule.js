@@ -17,6 +17,6 @@ export default class HistoriographyModule extends Module {
             this.el.id = 'amily2_text_optimization_panel';
             this.el.style.display = 'none';
         }
-        bindHistoriographyEvents();
+        this.registerDisposable(bindHistoriographyEvents());
     }
 }
