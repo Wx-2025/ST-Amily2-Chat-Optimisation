@@ -89,8 +89,10 @@
             <label for="historiography_storage_mode" data-amily-i18n="summaryWorkflow.storageMode">史册存储</label>
             <select id="historiography_storage_mode" class="text_pole">
                 <option value="worldbook" data-amily-i18n="summaryWorkflow.sharedStorage">世界书（跨聊天共享进度）</option>
+                <option value="scoped-worldbook" data-amily-i18n="summaryWorkflow.scopedStorage">角色专用世界书（按聊天分组）</option>
                 <option value="chat" data-amily-i18n="summaryWorkflow.chatStorage">当前聊天（独立进度）</option>
             </select>
+            <small id="historiography_scoped_storage_help" class="notes" hidden data-amily-i18n="summaryWorkflow.scopedStorageHelp">记忆管理可继续用已选的角色专用书。还没选书时，专用书出现后在记忆管理 → 世界书管理 → 自定选一次。切聊会自动读取对应总结。</small>
             <label for="historiography_chat_injection" data-amily-i18n="summaryWorkflow.chatInjection">聊天史册注入</label>
             <select id="historiography_chat_injection" class="text_pole">
                 <option value="character" data-amily-i18n="summaryWorkflow.characterInjection">随角色世界书</option>
@@ -307,6 +309,7 @@
                         <span class="slider"></span>
                     </label>
                 </div>
+                <small id="historiography_scoped_output_help" class="notes" hidden data-amily-i18n="summaryWorkflow.scopedSmallOutputs">按聊天分组时，小总结只保存到角色专用世界书。</small>
 
                 <div class="auto-control-pair">
                     <label for="amily2_mhb_small_trigger_count" data-amily-i18n="summaryWorkflow.batchSize" data-amily-i18n-title="summaryWorkflow.batchSizeHelp" title="后台自动总结和开始总结时，每次处理的消息层数。">每次总结层数:</label>
@@ -354,6 +357,13 @@
         <div class="amily2_settings_block">
             <label for="historiography_copy_source" data-amily-i18n="summaryWorkflow.copySource">迁入来源世界书</label>
             <select id="historiography_copy_source" class="text_pole"></select>
+            <div id="historiography_copy_method_controls" hidden>
+                <label for="historiography_copy_method" data-amily-i18n="summaryWorkflow.scopedCopyMethod">复制方式</label>
+                <select id="historiography_copy_method" class="text_pole">
+                    <option value="background" data-amily-i18n="summaryWorkflow.scopedCopyBackground">作为背景（从本聊天开始）</option>
+                    <option value="progress" data-amily-i18n="summaryWorkflow.scopedCopyProgress">复制总结并接续进度</option>
+                </select>
+            </div>
             <div class="editor-buttons-panel">
                 <button id="historiography_copy_to_chat" class="menu_button secondary small_button interactable" type="button"><i class="fas fa-file-import"></i> <span data-amily-i18n="summaryWorkflow.copyToChat">预览并复制到当前聊天</span></button>
                 <button id="historiography_export_card" class="menu_button secondary small_button interactable" type="button"><i class="fas fa-file-export"></i> <span data-amily-i18n="summaryWorkflow.exportCard">导出随卡世界书快照</span></button>

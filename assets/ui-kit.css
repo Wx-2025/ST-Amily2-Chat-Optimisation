@@ -3392,7 +3392,7 @@
     display: none !important;
 }
 
-#amily2_chat_optimiser[data-amily2-layout='modern'][data-amily2-route-view='settings'] .plugin-features > :not([data-am2-view='settings']):not(#amily2_live_diagnostics):not(#amily2_diagnostics) {
+#amily2_chat_optimiser[data-amily2-layout='modern'][data-amily2-route-view='settings'] .plugin-features > :not([data-am2-view='settings']):not(#amily2_live_diagnostics):not(#amily2_diagnostics):not(#amily2_quick_jump) {
     display: none !important;
 }
 
@@ -4393,7 +4393,80 @@
     color: var(--am2-muted, #94a3b8);
 }
 
+/* Table manual cell-edit async status & retry bar (2.4.3 L3) */
+#amily2_memorisation_forms_panel td.am2-cell-saving {
+    opacity: 0.72;
+    outline: 1px dashed var(--am2-accent, #6366f1);
+    outline-offset: -1px;
+}
+
+#amily2_memorisation_forms_panel td.am2-cell-save-failed {
+    background: rgba(239, 68, 68, 0.16) !important;
+    outline: 1px solid rgba(239, 68, 68, 0.65);
+    outline-offset: -1px;
+}
+
+.am2-cell-edit-error-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 12px;
+    margin-bottom: 8px;
+    border-radius: var(--am2-radius-md, 8px);
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.42);
+    color: #fecaca;
+    font-size: 12px;
+}
+
+.am2-cell-edit-error-bar .am2-cell-edit-retry-btn {
+    width: auto !important;
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+}
+
+/* Quick Jump card on modern home & legacy layout (2.4.3 L3) */
+#amily2_chat_optimiser #amily2_quick_jump .am2-floor-jump-row {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+}
+
+#amily2_chat_optimiser #amily2_quick_jump #amily2_jump_to_message_btn {
+    width: auto !important;
+    min-width: 112px;
+    flex: 1 1 132px !important;
+    writing-mode: horizontal-tb !important;
+}
+
+#amily2_opt_summary_worldbook_link_controls {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+}
+
+#amily2_opt_summary_worldbook_link_controls .checkbox_label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+#amily2_opt_summary_worldbook_link_controls #amily2_opt_link_summary_worldbook {
+    width: auto !important;
+    flex: 0 0 auto;
+}
+
 /* Preserve the native hidden contract after every panel display override. */
+#amily2_chat_optimiser [hidden],
+#amily2_plot_optimization_panel [hidden],
+#amily2_additional_features_panel [hidden] {
+    display: none !important;
+}
+
 #amily2_api_config_panel [hidden] {
     display: none !important;
 }

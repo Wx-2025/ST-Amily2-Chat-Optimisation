@@ -29,9 +29,9 @@
             <small id="pm-source-status" style="display: block; margin-top: 4px;"></small>
         </div>
         <div class="sm-control-block" style="display: block;">
-            <label for="pm-allowed-columns" data-amily-i18n-title="memoryUi.columnsTip" title="只会把选中的列送入模型上下文；凭证、密钥、令牌等敏感列默认不选"><span data-amily-i18n="memoryUi.columns">允许注入的列:</span></label>
-            <select id="pm-allowed-columns" class="text_pole" multiple size="6" style="width: 100%; margin-top: 6px;"></select>
-            <small style="display: block; margin-top: 4px;"><span data-amily-i18n="memoryUi.columnsHelp">按住 Ctrl 可多选；选项值为稳定列 ID。凭证类列默认排除，请仅选择确实需要进入模型上下文的列。</span></small>
+            <span id="pm-columns-title" data-amily-i18n-title="memoryUi.columnsTip" title="只会把选中的列送入模型上下文；凭证、密钥、令牌等敏感列默认不选"><span data-amily-i18n="memoryUi.columns">允许注入的列:</span></span>
+            <fieldset id="pm-allowed-columns" class="pm-column-list" aria-labelledby="pm-columns-title" aria-describedby="pm-columns-help"></fieldset>
+            <small id="pm-columns-help" style="display: block; margin-top: 4px;"><span data-amily-i18n="memoryUi.columnsHelp">点列名可多选，再点取消。新增列后需重新确认并启用。按稳定列 ID 保存，凭证类列默认排除。</span></small>
         </div>
         <div class="sm-control-block" style="display: block;">
             <label style="display: flex; align-items: flex-start; gap: 8px;">

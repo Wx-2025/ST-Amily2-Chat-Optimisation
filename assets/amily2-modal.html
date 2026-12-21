@@ -271,6 +271,19 @@
                 </div>
             </fieldset>
 
+            <fieldset id="amily2_quick_jump" class="settings-group am2-quick-jump-card">
+                <legend><i class="fas fa-location-arrow"></i> <span data-amily-i18n="actions.jumpFloor">跳转到楼层</span></legend>
+                <div class="amily2_settings_block am2-floor-jump-row">
+                    <div class="am2-floor-jump-input-wrap" style="position: relative; flex-shrink: 0;">
+                        <input type="number" id="amily2_jump_to_message_id" class="text_pole" placeholder="楼层" data-amily-i18n-placeholder="actions.floorPlaceholder" min="0" step="1" style="width: 108px !important; padding-left: 30px;">
+                        <i class="fas fa-hashtag" style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); opacity: 0.55; pointer-events: none;"></i>
+                    </div>
+                    <button id="amily2_jump_to_message_btn" class="menu_button interactable" type="button" style="flex-grow: 1; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 8px;">
+                        <i class="fas fa-share"></i> <span data-amily-i18n="actions.jumpFloor">跳转到楼层</span>
+                    </button>
+                </div>
+            </fieldset>
+
             <fieldset class="settings-group" data-am2-view="entries" data-am2-tab="core">
                 <legend><i class="fas fa-plus-circle"></i> <span data-amily-i18n="main.memoryFeatures">记忆增强</span></legend>
                 <div class="button-group am2-entry-grid am2-entry-grid--4">
@@ -422,15 +435,7 @@
                     <button class="menu_button primary interactable" id="amily2_test" type="button"><i class="fas fa-search"></i> <span data-amily-i18n="actions.test">测试检查</span></button>
                     <button class="menu_button accent interactable" id="amily2_fix_now" type="button"><i class="fas fa-magic"></i> <span data-amily-i18n="actions.repair">立即修复</span></button>
                 </div>
-                <div class="amily2_settings_block am2-floor-jump-row">
-                    <div style="position: relative; flex-shrink: 0;">
-                        <input type="number" id="amily2_jump_to_message_id" class="text_pole" placeholder="楼层" data-amily-i18n-placeholder="actions.floorPlaceholder" min="0" step="1" style="width: 100px !important; padding-left: 30px;">
-                        <i class="fas fa-hashtag" style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); opacity: 0.55;"></i>
-                    </div>
-                    <button id="amily2_jump_to_message_btn" class="menu_button interactable" type="button" style="flex-grow: 1; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 8px;">
-                        <i class="fas fa-share"></i> <span data-amily-i18n="actions.jumpFloor">跳转到楼层</span>
-                    </button>
-                </div>
+
             </fieldset>
         </div>
 
