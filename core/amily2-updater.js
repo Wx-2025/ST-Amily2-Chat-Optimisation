@@ -123,10 +123,7 @@ class Amily2Updater {
             
         } catch (error) {
             console.error('[Amily2Updater] 获取更新日志失败:', error);
-            const basicContent = `📋 Amily2号优化助手 - 版本信息\n\n`;
-            basicContent += `当前版本: ${this.currentVersion}\n`;
-            basicContent += `最新版本: ${this.latestVersion}\n\n`;
-            basicContent += `无法获取详细更新日志: ${error.message}`;
+            const basicContent = `Amily2 · ${this.currentVersion}\n\n暂时无法读取更新日志，请稍后再试。`;
             
             await callGenericPopup(
                 asPlainTextPopupContent(basicContent),

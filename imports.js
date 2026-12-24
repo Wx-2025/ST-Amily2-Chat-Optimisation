@@ -1,7 +1,6 @@
 // Side-effect imports (独立模块/自初始化模块)
+import { isLite } from './utils/edition.js';
 import "./PresetSettings/index.js";
-import "./PreOptimizationViewer/index.js";
-import "./WorldEditor/WorldEditor.js";
 import './core/amily2-updater.js';
 import './SL/bus/Amily2Bus.js'
 import './utils/config/ConfigManager.js'
@@ -19,10 +18,12 @@ import { getContext as getTimeRiverHostContext } from '/scripts/extensions.js';
 import { getRequestHeaders as getTimeRiverHostRequestHeaders } from '/script.js';
 import { configureTimeRiverHost } from './core/time-river/host-context.js';
 
-configureTimeRiverHost({
-    getContext: getTimeRiverHostContext,
-    getRequestHeaders: getTimeRiverHostRequestHeaders,
-});
+if (!isLite) {
+    configureTimeRiverHost({
+        getContext: getTimeRiverHostContext,
+        getRequestHeaders: getTimeRiverHostRequestHeaders,
+    });
+}
 
 // Re-exports (重新导出供 index.js 使用)
 export { createDrawer } from "./ui/drawer.js";

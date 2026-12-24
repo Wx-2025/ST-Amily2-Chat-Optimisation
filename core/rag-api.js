@@ -172,7 +172,7 @@ export async function fetchEmbeddingModels(overrideSettings = null) {
             ]);
 
             const allModels = [...new Set([...v1Models, ...v1betaModels])].sort();
-            return allModels;
+            return filterModels(allModels, 'embedding');
 
         case 'custom':
             if (!customApiUrl) throw new Error("自定义模式需要API URL。");
@@ -223,7 +223,7 @@ export async function fetchEmbeddingModels(overrideSettings = null) {
     }
 
     const data = await response.json();
-    return responseParser(data);
+    return filterModels(responseParser(data), 'embedding');
 }
 
 export function getRerankBaseUrl(rawApiUrl) {
@@ -239,6 +239,16 @@ export function getRerankBaseUrl(rawApiUrl) {
         baseUrl = baseUrl.slice(0, -3);
     }
     return baseUrl;
+}
+
+export function filterModels(ids, type) {
+    return [...new Set(ids)].filter(id => {
+        if (type === 'rerank') return /rerank/i.test(id);
+        if (/re[-_ ]?rank/i.test(id)) return false;
+        const embedding = /embedding|bge/i.test(id);
+        if (type === 'embedding') return embedding;
+        return !embedding && !/embed|\be5-|\bgte-|whisper|tts|image|dall-e|moderation/i.test(id);
+    });
 }
 
 function rerankRequestUrl(apiMode, url) {
@@ -290,12 +300,10 @@ export async function fetchRerankModels() {
         throw new Error("Rerank模型API的响应格式无效: 未找到 'data' 数组。");
     }
 
-    return data.data
-        .map(m => m.id)
-        .sort();
+    return filterModels(data.data.map(m => m.id), 'rerank').sort();
 }
 
-export async function executeRerank(query, documents, rerankSettings = null) {
+export async function executeRerank(query, documents, rerankSettings = null, signal) {
     const resolved = rerankSettings || await getRerankSettings();
     const { url, apiKey, model, top_n, apiMode = 'custom' } = resolved;
 
@@ -316,8 +324,9 @@ export async function executeRerank(query, documents, rerankSettings = null) {
 
     console.log(`[翰林院-Rerank] 正在向 ${rerankUrl} 发送请求 (模式: ${apiMode})...`);
 
-    await acquireProfileRequestPermit(resolved);
+    await acquireProfileRequestPermit(resolved, signal);
     const response = await fetch(rerankUrl, {
+        signal,
         method: 'POST',
         headers: headers,
         body: body,
@@ -327,7 +336,7 @@ export async function executeRerank(query, documents, rerankSettings = null) {
         if (apiMode === 'st_backend' && response.status === 404) {
             throw new Error('酒馆 Rerank 代理不可用（404）；请检查 enableCorsProxy 与反向代理路由。未回退前端直连。');
         }
-        throw new Error(`Rerank API 请求失败 (${response.status}).`);
+        throw Object.assign(new Error(`Rerank API 请求失败 (${response.status}).`), { status: response.status });
     }
 
     const data = await response.json();
@@ -465,7 +474,7 @@ export async function getEmbeddings(texts, signal = null, overrideSettings = nul
                     if (backend && response.status === 404) {
                         throw new Error('酒馆 Embedding 代理不可用（404）；请检查 enableCorsProxy 与反向代理路由。未回退前端直连。');
                     }
-                    throw new Error(`Embedding request failed (${response.status}).`);
+                    throw Object.assign(new Error(`Embedding request failed (${response.status}).`), { status: response.status });
                 }
                 const result = await response.json();
                 if (result.data && Array.isArray(result.data)) {

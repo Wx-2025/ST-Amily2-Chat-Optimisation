@@ -1,11 +1,14 @@
+import { isLite } from '../utils/edition.js';
 import { getContext, extension_settings } from "/scripts/extensions.js";
 import { extensionName } from "../utils/settings.js";
 import { processMessageUpdate } from './table-system/TableSystemService.js';
 import { messagePipeline } from './pipeline/MessagePipeline.js';
 
 export async function onMessageReceived(data) {
-    window.lastPreOptimizationResult = null;
-    document.dispatchEvent(new CustomEvent('preOptimizationTextUpdated'));
+    if (!isLite) {
+        window.lastPreOptimizationResult = null;
+        document.dispatchEvent(new CustomEvent('preOptimizationTextUpdated'));
+    }
 
     const context = getContext();
     if ((data && data.is_user) || context.isWaitingForUserInput) { return; }

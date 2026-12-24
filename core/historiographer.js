@@ -1,3 +1,4 @@
+import { showModelHelp } from '../ui/model-feedback.js';
 import { getContext, extension_settings } from "/scripts/extensions.js";
 import { characters } from "/script.js";
 import { extractBlocksByTags, applyExclusionRules } from './utils/rag-tag-extractor.js';
@@ -1570,6 +1571,7 @@ async function getSummary(
     // 历史总结统一走 NGMS slot；ngms 未配置时 callNgmsAI 自带模块名错误提示。
     // 旧 ngmsEnabled 三元式 fallback 到 main 的设计已在主 API 移除后失效。
     const summary = await callNgmsAI(messages);
+    if (summary === null) return null;
     console.log('[大史官-微言录] AI回复的全部内容:', summary);
     
     if (!summary || !summary.trim()) {
@@ -1589,7 +1591,7 @@ async function getSummary(
             );
         } else {
             console.error(`[大史官-微言录] 达到最大重试次数 (${maxRetries})，总结失败。`);
-            toastr.error(t('summaryWorkflow.summaryRetriesExhausted', { max: maxRetries }), toastTitle);
+            showModelHelp('AdditionalFeatures', t('summaryWorkflow.summaryRetriesExhausted', { max: maxRetries }), 'exampleSummaryApi');
             return null;
         }
     }
@@ -1682,7 +1684,7 @@ async function writeSummary(
             return true;
         } catch (ragError) {
             console.error('[翰林院] 向量化处理失败:', ragError);
-            toastr.error(escapeHtml(t('summaryWorkflow.vectorFailed', { error: ragError.message })), t('summaryWorkflow.vectors'));
+            showModelHelp('Hanlinyuan', t('setup.failVector'), 'exampleVectorSave');
             return false;
         }
     };
@@ -2160,7 +2162,8 @@ async function executeSegmentedRefinement(
 
         const getRefinedContent = async (retryCount = 0) => {
             const content = await callNgmsAI(selectedCandidate.messages);
-            if (content?.trim()) return content;
+            if (content === null) return null;
+            if (content.trim()) return content;
             const maxRetries = settings.historiographyMaxRetries ?? 2;
             if (retryCount >= maxRetries) {
                 toastr.error(
@@ -2693,6 +2696,7 @@ export async function executeRefinement(worldbook, loreKey, options = {}) {
             toastr.info(t('summaryWorkflow.refining'), t('summaryWorkflow.rollingMerge'));
             // 历史总结统一走 NGMS slot；ngms 未配置时 callNgmsAI 自带错误提示。
             const content = await callNgmsAI(messages);
+            if (content === null) return null;
             
             if (!content || !content.trim()) {
                 const maxRetries = settings.historiographyMaxRetries ?? 2;

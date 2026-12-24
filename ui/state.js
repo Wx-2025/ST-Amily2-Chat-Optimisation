@@ -84,10 +84,12 @@ export function updateUI() {
   document.dispatchEvent(new CustomEvent('amily2-ui-updated'));
   if (!pluginAuthStatus.authorized) {
     $("#auth_panel").show();
-    $(".plugin-features").hide();
+    $(".plugin-features, #amily2_chat_optimiser > .amily2-module").hide();
   } else {
     $("#auth_panel").hide();
-    $(".plugin-features").show();
+    if (!$('#amily2_chat_optimiser > .amily2-module').toArray().some(panel => panel.style.display !== 'none')) {
+        $(".plugin-features").show();
+    }
 
     const settings = extension_settings[extensionName];
     if (!settings) return; 

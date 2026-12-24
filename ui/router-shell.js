@@ -195,7 +195,7 @@ function buildNavElement() {
         }
 
         const details = el('details', 'am2-router-group');
-        details.open = group.id === 'memory' || group.id === 'system';
+        details.open = group.id === 'memory';
 
         const summary = el('summary', 'am2-router-group-head');
         const headLeft = el('span', 'am2-router-group-label');

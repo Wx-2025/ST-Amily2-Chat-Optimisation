@@ -1,7 +1,6 @@
 import { loadSettings, bindSettingsEvents } from './src/cwb_settingsManager.js';
 import { initializeCharCardViewer, bindCwbApiEvents } from './src/cwb_uiManager.js';
 import { initializeCore, getLatestChatName, resetScriptStateForNewChat, handleMessageReceived, updateCardUpdateStatusDisplay } from './src/cwb_core.js';
-import { checkForUpdates } from './src/cwb_updater.js';
 import { isCwbEnabled } from './src/cwb_utils.js';
 import { eventSource, event_types } from '/script.js';
 
@@ -24,7 +23,6 @@ export async function initializeCharacterWorldBook($cwbSettingsPanel) {
 
         if (isCwbEnabled()) {
             console.log('[CWB] Master switch is enabled. Initializing core features.');
-            checkForUpdates(false, $cwbSettingsPanel);
             await initializeCore($cwbSettingsPanel);
         } else {
             console.log('[CWB] Master switch is disabled. Halting core feature initialization.');

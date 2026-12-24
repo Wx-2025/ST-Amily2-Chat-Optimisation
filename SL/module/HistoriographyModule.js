@@ -1,5 +1,4 @@
 import { Module, ModuleBuilder } from './Module.js';
-import { bindHistoriographyEvents } from '../../ui/historiography-bindings.js';
 
 const builder = new ModuleBuilder()
     .name('Historiography')
@@ -17,6 +16,5 @@ export default class HistoriographyModule extends Module {
             this.el.id = 'amily2_text_optimization_panel';
             this.el.style.display = 'none';
         }
-        this.registerDisposable(bindHistoriographyEvents());
     }
 }

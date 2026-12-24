@@ -8,6 +8,7 @@
  */
 
 import registry from './ModuleRegistry.js';
+import { isLite } from '../../utils/edition.js';
 
 import AdditionalFeaturesModule from './AdditionalFeaturesModule.js';
 import HistoriographyModule from './HistoriographyModule.js';
@@ -29,20 +30,22 @@ import SecurityAuditModule from './SecurityAuditModule.js';
 
 export function registerAllModules() {
     registry.register('AdditionalFeatures', () => new AdditionalFeaturesModule());
-    registry.register('Historiography',     () => new HistoriographyModule());
     registry.register('Hanlinyuan',          () => new HanlinyuanModule());
     registry.register('Table',               () => new TableModule());
     registry.register('PlotOptimization',    () => new PlotOptModule());
+    registry.register('SuperMemory',         () => new SuperMemoryModule());
+    registry.register('ApiConfig',           () => new ApiConfigModule());
+    registry.register('RuleConfig',          () => new RuleConfigModule());
+    if (isLite) return;
+
+    registry.register('Historiography',     () => new HistoriographyModule());
     registry.register('CharacterWorldBook',  () => new CWBModule());
     registry.register('WorldEditor',         () => new WorldEditorModule());
     registry.register('Glossary',            () => new GlossaryModule());
     registry.register('Renderer',            () => new RendererModule());
-    registry.register('SuperMemory',         () => new SuperMemoryModule());
     registry.register('ProgressiveMemory',   () => new ProgressiveMemoryModule());
     registry.register('TimeRiver',           () => new TimeRiverModule());
     registry.register('Combat',              () => new CombatModule());
-    registry.register('ApiConfig',           () => new ApiConfigModule());
-    registry.register('RuleConfig',          () => new RuleConfigModule());
     registry.register('SfiGen',              () => new SfiGenModule());
     registry.register('SecurityAudit',       () => new SecurityAuditModule());
 }

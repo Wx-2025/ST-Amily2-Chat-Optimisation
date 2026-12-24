@@ -1,0 +1,225 @@
+#amily2_chat_optimiser[data-edition='lite'] { background-color: #141720 !important; }
+#amily2_chat_optimiser[data-edition='lite'] #hly-retrieval-tab :is(#hly-custom-endpoint-docket,#hly-api-key-group),
+#amily2_chat_optimiser[data-edition='lite'] #hly-retrieval-tab .hly-control-block:has(#hly-embedding-model),
+#amily2_chat_optimiser[data-edition='lite'] #hly-retrieval-tab button[onclick="testHLYApi()"],
+#amily2_chat_optimiser[data-edition='lite'] #hly-retrieval-tab button[onclick="fetchHLYEmbeddingModels()"] { display:none !important; }
+#amily2_chat_optimiser .am2-action,
+#amily2_chat_optimiser .am2-entry,
+#amily2_chat_optimiser .am2-switcher button,
+.am2-dialog button {
+    appearance: none;
+    background: transparent;
+    color: inherit;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    font: inherit;
+    text-align: center;
+    cursor: pointer;
+    min-height: 34px;
+    padding: 5px 10px;
+    line-height: 1.4;
+}
+#amily2_chat_optimiser .am2-action, #amily2_chat_optimiser .am2-options,
+.am2-dialog .am2-row, .am2-dialog header, .am2-dialog footer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+#amily2_chat_optimiser .am2-action { font-size: .88em; background: var(--am2-surface-2); }
+#amily2_chat_optimiser .am2-action:hover, #amily2_chat_optimiser .am2-entry:hover,
+#amily2_chat_optimiser .am2-switcher button:hover, .am2-dialog button:hover { background: rgba(140,155,216,.15); }
+#amily2_chat_optimiser .am2-start { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0,1fr)); }
+#amily2_chat_optimiser .am2-entry {
+    display:grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 4px 12px;
+    align-content: center;
+    align-items: center;
+    text-align: left;
+    min-height: 88px;
+    border: var(--am2-border);
+    background: var(--am2-surface);
+    border-radius: 12px;
+    padding: 14px;
+    font-size: 1em;
+    font-weight: 600;
+}
+#amily2_chat_optimiser .am2-entry i {
+    display: grid; place-items: center; grid-row: 1 / span 2; color: #b7bafa;
+    width: 36px; height: 36px; border-radius: 10px; background: #8989ff20;
+}
+#amily2_chat_optimiser .am2-entry:nth-child(2) i { background: #55d1bb17; color: #79d8c6; }
+#amily2_chat_optimiser .am2-entry:nth-child(3) i { background: #f8bb6a18; color: #efc48a; }
+#amily2_chat_optimiser .am2-entry:nth-child(4) i { background: #76b6ff1a; color: #88c4ff; }
+#amily2_chat_optimiser .am2-entry small { font-size: .8em; line-height: 1.45; font-weight: 400; opacity: .73; }
+#amily2_chat_optimiser .am2-fold { border-top: var(--am2-border); margin: 12px 0 2px; padding: 0; }
+#amily2_chat_optimiser .am2-fold > summary { cursor: pointer; padding: 12px 4px; font-size: .9em; color: inherit; opacity: .82; }
+#amily2_chat_optimiser .am2-options { padding: 2px 0 10px; }
+#amily2_chat_optimiser .am2-options .menu_button { width: auto !important; flex: none; }
+#amily2_chat_optimiser fieldset.settings-group.collapsible:has(> legend .fa-chevron-down),
+#amily2_chat_optimiser[data-edition='lite'] fieldset.settings-group.am2-control-bar {
+    border: none !important; padding: 0 !important; margin: 0 !important; background: none !important; box-shadow: none !important;
+}
+#amily2_chat_optimiser .settings-group.collapsible > legend:has(.fa-chevron-down) { margin: 0 !important; }
+#amily2_chat_optimiser .am2-center-actions { max-width: 100%; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
+#amily2_chat_optimiser[data-edition='lite'] .am2-center-legend { padding: 0 !important; width: 100%; font-size: 1.05em; }
+#amily2_chat_optimiser[data-edition='lite'] .am2-center-legend > span > span { font-size: .78em; font-weight: normal; opacity: .75; }
+#amily2_chat_optimiser[data-edition='lite'] .am2-center-actions { gap: 6px; }
+#amily2_chat_optimiser .am2-switcher { display: flex; gap: 3px; padding: 4px; background: var(--am2-surface); border-radius: 10px; margin: 8px 0; }
+#amily2_chat_optimiser .am2-switcher button { flex: 1; font-size: .87em; padding-inline: 4px; }
+#amily2_chat_optimiser .am2-switcher button[aria-pressed='true'] { background: var(--am2-accent,#6366f1); color: #fff; font-weight: 600; }
+#amily2_chat_optimiser[data-edition='lite'] #amily2_manual_historiography_bureau { border: none !important; padding: 0 !important; background: none !important; box-shadow: none !important; }
+#amily2_chat_optimiser[data-edition='lite'] #amily2_manual_historiography_bureau > :is(legend,small,hr),
+#amily2_chat_optimiser[data-edition='lite'] #amily2_manual_historiography_bureau > fieldset > legend:is([data-amily-i18n='summary.small'],[data-amily-i18n='summary.largeSection']),
+#amily2_chat_optimiser[data-edition='lite'] #amily2_plot_optimization_panel .control-block-with-switch:has(#amily2_opt_combat_report_enabled),
+#amily2_chat_optimiser[data-edition='lite'] :is(#amily2_opt_memory_block_runtime_status, #optimized-mode, label[for='optimized-mode'], .am2-tr-quick-callout, #sm-modal-container > .sm-intro-box),
+#amily2_chat_optimiser .am2-away, #amily2_chat_optimiser .amily2_slot_test[hidden],
+.am2-dialog [hidden] { display: none !important; }
+#amily2_chat_optimiser :is(.am2-panel-title-row, .am2-ac-title-row) { flex-wrap: wrap; }
+#amily2_chat_optimiser[data-edition='lite'] #amily2_manual_historiography_bureau .mhb-controls-wrapper { gap: 9px; border: 0; padding: 0; }
+#amily2_chat_optimiser[data-edition='lite'] #amily2_manual_historiography_bureau .auto-command-block { margin: 0; padding: 0; gap: 10px; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+#amily2_chat_optimiser[data-edition='lite'] #amily2_manual_historiography_bureau .auto-control-pair { justify-content: space-between; }
+#amily2_chat_optimiser[data-edition='lite'] #amily2_manual_historiography_bureau .auto-command-block button { grid-column: 1 / -1; width: 100%; min-height: 32px; }
+#amily2_chat_optimiser[data-edition='lite'] #amily2_manual_historiography_bureau .am2-fold { margin-top: 3px; }
+#amily2_chat_optimiser[data-edition='lite'] #amily2_manual_historiography_bureau .am2-fold .auto-control-pair { margin: 8px 0; }
+#amily2_chat_optimiser[data-edition='lite'] #hly-modal-container .hly-navigation-deck { flex-wrap: wrap; border: 0; gap: 3px; padding: 4px; background: var(--am2-surface); }
+#amily2_chat_optimiser[data-edition='lite'] #hly-modal-container .hly-nav-item { min-width: 76px; padding: 8px 5px; font-size: 13px; border: none; border-radius: 6px; }
+#amily2_chat_optimiser[data-edition='lite'] #hly-modal-container .hly-nav-item.active { background: var(--am2-accent,#6366f1); }
+#amily2_chat_optimiser[data-edition='lite'] #amily2_manual_historiography_bureau .sm-intro-box { margin: 0 !important; border: 0 !important; background: none; padding: 2px; }
+#amily2_chat_optimiser .am2-panel-title-row .am2-action { font-size: 13px; padding: 4px 9px; }
+#amily2_chat_optimiser .am2-fold .am2-action { margin: 0; }
+#amily2_chat_optimiser[data-edition='lite'] .am2-options .am2-action { font-weight: normal; }
+dialog.popup.am2-dialog {
+    min-height: 0;
+    box-sizing: border-box;
+    width: min(510px, calc(100vw - 24px));
+    max-width: 100%;
+    max-height: min(830px, 91dvh);
+    overflow: hidden;
+    background: #191c26;
+    color: #edf0f8;
+    border: 1px solid #ffffff24;
+    padding: 0;
+    border-radius: 18px;
+    margin: auto;
+    box-shadow: 0 20px 90px #07091199;
+    font-size: 15px;
+    line-height: 1.55;
+    text-align: left;
+    text-shadow: none;
+    color-scheme: dark;
+}
+dialog.popup.am2-dialog[open] { display: flex; flex-direction: column; }
+.am2-dialog::backdrop { background: #070914ad; backdrop-filter: blur(5px); }
+.am2-dialog * { box-sizing: border-box; min-width: 0; text-shadow: none; }
+.am2-dialog header { justify-content: space-between; flex: 0 0 auto; padding: 14px 18px 12px 22px; border-bottom: 1px solid #ffffff17; }
+.am2-dialog h3 { margin: 0; color: inherit; font-size: 18px; font-weight: 600; }
+.am2-dialog section { min-height: 0; flex: 1 1 auto; padding: 18px 22px 20px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.am2-dialog :is(label, small) { display: block; }
+.am2-dialog small, .am2-dialog .am2-note, .am2-assignment { line-height: 1.55; font-size: 13px; color: #b7bfd2; font-weight: 400; }
+.am2-dialog :is(select, input:not([type='checkbox'],[type='radio']), textarea) {
+    display: block; color: inherit; background: #0e111c9c; border: 1px solid #ffffff25;
+    width: 100%; padding: 9px 11px; margin: 5px 0 10px; border-radius: 8px; font: inherit; box-shadow: none;
+}
+.am2-dialog option { background-color: #202332; color: #f2f4ff; }
+.am2-dialog button:disabled { opacity: .55; cursor: wait; }
+.am2-dialog :focus-visible, #amily2_chat_optimiser .am2-entry:focus-visible { outline: 2px solid #a1aafa; outline-offset: 2px; }
+.am2-dialog .am2-steps { margin: 0 0 14px; color: #babfff; font-size: 14px; font-weight: 600; }
+.am2-dialog .am2-choice { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid #ffffff1a; border-radius: 10px; margin-bottom: 9px; cursor: pointer; }
+.am2-dialog .am2-choice:has(input:checked) { background: #747bff12; border-color: #969fff9c; }
+.am2-dialog .am2-choice:has(input:disabled) { opacity: .64; cursor: default; }
+.am2-dialog .am2-choice input { accent-color: #929cff; appearance: auto; width: 16px; height: 16px; margin: 4px 0 0; flex-shrink: 0; }
+.am2-dialog .am2-choice input::before { content: none; }
+.am2-dialog .am2-choice small { margin-top: 3px; }
+.am2-dialog .am2-language { margin: 17px 0; }
+.am2-dialog .am2-error { font-size: 14px; color: #ffbc99; overflow-wrap: anywhere; padding: 10px 20px; }
+.am2-dialog .am2-error:empty { display: none; }
+.am2-dialog ul { padding-left: 20px; }
+.am2-dialog li { margin: 0 0 8px; overflow-wrap: anywhere; }
+.am2-dialog footer { flex: 0 0 auto; padding: 12px 18px; border-top: 1px solid #ffffff14; }
+.am2-dialog footer > button:first-child { margin-right: auto; color: #c0c6d9; }
+.am2-dialog button.am2-primary { color: white; background: #575fc8; padding: 9px 18px; font-weight: 600; }
+.am2-dialog button.am2-primary:hover { background: #6870d9; }
+.am2-dialog .am2-connection { padding: 9px 12px 12px; margin: 12px 0 0; border-radius: 12px; border: 1px solid #ffffff25; }
+.am2-dialog .am2-connection legend { background: transparent; color: #e7e9ff; font-weight: 600; padding: 0 6px; }
+.am2-dialog .am2-check { background: #ffffff0e; border: 1px solid #ffffff20; font-size: 14px; }
+.am2-dialog .am2-row small { flex: 1; overflow-wrap: anywhere; }
+.am2-dialog .am2-guidance { background: #797fff14; padding: 11px 14px; border-radius: 10px; margin: 0 0 14px; color: #d6dafb; overflow-wrap: anywhere; }
+.am2-dialog .am2-guidance::before { content: 'AI'; font-size: 12px; color: #c2c8ff; font-weight: bold; margin-right: 8px; }
+.am2-dialog .am2-presets { margin-bottom: 16px; padding-bottom: 6px; border-bottom: 1px solid #ffffff1a; }
+.am2-dialog .am2-current { color: #b7c5ff; }
+.am2-dialog .am2-destination { margin: 0 8px 14px 40px; font-size: 14px; }
+.am2-dialog .am2-destination select { margin-bottom: 4px; }
+.am2-dialog .am2-inline, .am2-dialog .am2-split { display: flex; align-items: center; gap: 7px; font-size: 14px; }
+.am2-dialog .am2-inline { margin: 0 0 12px 40px; }
+.am2-dialog .am2-split { margin: 4px 0 8px; }
+.am2-dialog :is(.am2-inline,.am2-split) input { margin: 0; width: 16px; height: 16px; flex-shrink: 0; accent-color: #929cff; appearance: auto; }
+.am2-dialog :is(.am2-inline,.am2-split) input::before { content: none; }
+.am2-dialog .am2-key-options { display: grid; grid-template-columns: repeat(3,1fr); padding: 3px; gap: 3px; border-radius: 10px; background: #0e111c; }
+.am2-dialog .am2-key-options label { position: relative; cursor: pointer; display: grid; }
+.am2-dialog .am2-key-options input { position: absolute; opacity: 0; width: 100%; height: 100%; cursor: pointer; margin: 0; }
+.am2-dialog .am2-key-options span { display: grid; place-items: center; padding: 7px 3px; border-radius: 7px; color: #bcc2d5; font-size: 14px; line-height: 1.35; text-align: center; }
+.am2-dialog .am2-key-options input:checked + span { color: #f1f3ff; background: #3c437c; }
+.am2-dialog .am2-key-options input:focus-visible + span { outline: 2px solid #bcc1ff; }
+.am2-dialog .am2-key-note { margin-top: 8px; }
+.am2-dialog .am2-groups { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px 14px; margin-top: 12px; }
+.am2-dialog .am2-groups label { display: flex; align-items: center; justify-content: space-between; gap: 5px; font-size: 13px; }
+.am2-dialog .am2-groups select { width: auto; min-width: 65px; margin: 0; padding: 5px; }
+.am2-dialog .am2-connection select { text-overflow: ellipsis; }
+.am2-dialog .am2-connection .am2-endpoint, .am2-dialog .am2-model-title { font-size: 14px; }
+.am2-dialog .am2-connection .am2-model-row { display: grid; align-items: stretch; grid-template-columns: minmax(0, 1fr) auto auto; gap: 5px; margin-top: 4px; }
+.am2-dialog .am2-model-row :is(input[name=model],select[name=models]) { margin: 0; font-size: 14px; padding: 8px; text-overflow: ellipsis; }
+.am2-dialog .am2-model-row button { min-height: 36px; padding: 4px 8px; font-size: 13px; color: #c6ceff; background: #7988fa12; border: 1px solid #a7b2ff30; }
+.am2-dialog .am2-model-row span + span { display: none; }
+.am2-dialog select { appearance: auto; cursor: pointer; }
+.am2-dialog .am2-model + .am2-model { margin-top: 10px; }
+.am2-dialog .am2-model small:not(:empty) { margin-top: 4px; overflow-wrap: anywhere; }
+.am2-dialog .am2-assistant > button { margin-top: 12px; }
+@media (max-width: 495px) {
+    .am2-dialog .am2-groups { grid-template-columns: 1fr; }
+    .am2-dialog .am2-groups select { width: 34%; }
+    .am2-dialog .am2-key-options span { font-size: 13px; }
+    .am2-dialog .am2-destination, .am2-dialog .am2-inline { margin-left: 26px; }
+    .am2-dialog .am2-model-row span:first-child { display: none; }
+    .am2-dialog .am2-model-row span + span { display: inline-block; }
+    .am2-dialog .am2-model-row button { padding: 4px 7px; }
+}
+#am2-help { width: min(335px, calc(100vw - 30px)); }
+#am2-help section { padding: 8px; }
+#am2-help section button { width: 100%; text-align: left; padding: 14px 15px; display: flex; align-items: center; gap: 13px; }
+#am2-help section button i:first-child { width: 18px; color: #adb4ff; }
+#am2-help section button i:last-child { margin-left: auto; font-size: 11px; opacity: .55; }
+#am2-support { width: min(580px, calc(100vw - 24px)); }
+#am2-support :is(textarea, pre) { overflow-wrap: anywhere; white-space: pre-wrap; }
+#am2-support .am2-suggestions { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 14px; }
+#am2-support .am2-suggestions button { font-size: 13px; background: rgba(130,141,255,.13); color: #c6ccff; }
+#am2-support .am2-send { justify-content: flex-end; margin-top: 12px; }
+#am2-support .am2-answer { white-space: pre-wrap; line-height: 1.7; overflow-wrap: anywhere; margin-top: 10px; user-select: text; }
+#am2-support [role='status'] { color: #ffd09d; margin: 12px 0 0; }
+#am2-support [role='status']:empty, #am2-support .am2-answer:empty { display: none; }
+#am2-support .am2-references { font-size: 13px; margin-top: 16px; border-top: 1px solid #ffffff25; padding-top: 12px; color: #bfc8e0; }
+#am2-support .am2-references summary { cursor: pointer; }
+#am2-support .am2-references strong { display: block; margin: 8px 0; overflow-wrap: anywhere; }
+#am2-support .am2-references pre { font-size: 12px; padding: 10px; border-radius: 7px; background: #10121b; color: #ced3e4; overflow: auto; max-height: 230px; }
+#am2-support .am2-empty { margin-bottom: 12px; }
+#am2-support .am2-empty button { margin-top: 6px; }
+@media (max-width: 620px) {
+    #amily2_chat_optimiser .am2-entry { min-height: 65px; padding: 10px 8px; font-size: 14px; gap: 7px; }
+    #amily2_chat_optimiser .am2-entry i { width: 27px; height: 27px; font-size: 13px; grid-row: 1; }
+    #amily2_chat_optimiser .am2-entry small { display: none; }
+    #amily2_chat_optimiser .am2-start { gap: 7px; }
+    #amily2_chat_optimiser[data-edition='lite'] #amily2_manual_historiography_bureau .mhb-selector-container { flex-direction: column; }
+    #amily2_chat_optimiser[data-edition='lite'] #amily2_manual_historiography_bureau .mhb-selector-group { width: 100%; }
+    #amily2_chat_optimiser[data-edition='lite'] #amily2_manual_historiography_bureau .manual-command-block > label { flex-basis: 100%; }
+    #amily2_chat_optimiser[data-edition='lite'] #amily2_manual_historiography_bureau .manual-command-block .menu_button { flex-basis: 100%; }
+    #amily2_chat_optimiser .am2-switcher { display: grid; grid-template-columns: 1fr 1fr; }
+    #amily2_chat_optimiser .am2-action { gap: 5px; padding: 6px 8px; }
+    #amily2_chat_optimiser .am2-center-legend { flex-wrap: wrap; }
+    #amily2_chat_optimiser .am2-center-actions .am2-action { font-size: 12px; padding: 4px 6px; }
+    #amily2_chat_optimiser .am2-center-legend { flex-wrap: wrap; }
+    .am2-dialog section { padding: 14px; }
+    .am2-dialog header { padding: 10px 12px 10px 16px; }
+    .am2-dialog footer { padding: 10px 12px; gap: 4px; }
+    .am2-dialog .am2-choice { padding: 9px 11px; }
+}

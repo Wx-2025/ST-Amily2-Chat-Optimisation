@@ -25,7 +25,7 @@ function createModalHtml() {
                 <div class="progress-header">
                     <div class="progress-status">
                         <i class="fas fa-brain" style="color: #9e8aff;"></i>
-                        <span class="track-label">主意识</span>
+                        <span class="track-label">记忆管理</span>
                         <span class="track-text" id="amily2-text-main">准备就绪...</span>
                     </div>
                     <button id="amily2-progress-cancel" title="中止任务">
@@ -42,7 +42,7 @@ function createModalHtml() {
                 <div class="progress-header">
                     <div class="progress-status">
                         <i class="fas fa-project-diagram" style="color: #6495ed;"></i>
-                        <span class="track-label">潜意识</span>
+                        <span class="track-label">第二个模型</span>
                         <span class="track-text" id="amily2-text-concurrent">等待启动...</span>
                     </div>
                 </div>
@@ -235,7 +235,7 @@ export function showPlotOptimizationProgress(cancellationState) {
 }
 
 export function updatePlotOptimizationProgress(message, isDone = false, isSkipped = false) {
-    if (message.includes('记忆重构完成') || message.includes('所有任务已完成')) {
+    if (message.includes('记忆已整理好') || message.includes('所有任务已完成')) {
         messageQueues.main = [];
         messageQueues.concurrent = [];
         performUpdate(message, isDone, isSkipped);
@@ -296,7 +296,7 @@ function performUpdate(message, isDone, isSkipped) {
         track.step++;
         let percentage = Math.min((track.step / totalEstimatedSteps) * 100, 95);
 
-        if (message.includes('记忆重构完成') || message.includes('所有任务已完成')) {
+        if (message.includes('记忆已整理好') || message.includes('所有任务已完成')) {
             percentage = 100;
             if (trackState.concurrent.active && trackState.concurrent.fillEl) {
                 trackState.concurrent.fillEl.style.width = '100%';
@@ -304,15 +304,7 @@ function performUpdate(message, isDone, isSkipped) {
             }
         }
         
-        // 特殊处理：并发模型的最后一步
-        if (isConcurrent && (message.includes('深度逻辑推演') || message.includes('计算情感最优解'))) {
-             percentage = 100;
-        }
-        
-        // 特殊处理：主模型的最后一步（在记忆重构之前）
-        if (!isConcurrent && (message.includes('核心意识同步') || message.includes('等待灵魂共鸣'))) {
-             percentage = 100;
-        }
+        if (message.includes('正在等待模型回复') && isDone) percentage = 100;
 
         if (track.fillEl) {
             track.fillEl.style.width = `${percentage}%`;

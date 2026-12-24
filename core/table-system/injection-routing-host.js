@@ -1,3 +1,4 @@
+import { effectiveFillingMode } from '../../utils/edition.js';
 import { getContext, extension_settings } from '/scripts/extensions.js';
 import { setExtensionPrompt, eventSource, event_types, getRequestHeaders } from '/script.js';
 import { extensionName } from '../../utils/settings.js';
@@ -36,7 +37,7 @@ export function injectTableReferences(type) {
     const config = readTableRouting(getContext());
     const state = tables();
     const content = renderTableReferences(state, config, { ...settings(), activeTableGroupId: getActiveTableGroupId(getChatContextEpoch()),
-        mainApiFillTableIds: !['secondary-api', 'optimized'].includes(settings().filling_mode)
+        mainApiFillTableIds: !['secondary-api', 'optimized'].includes(effectiveFillingMode(settings()))
             ? projectLegacyFillTables(state, getContext()).map(table => table.id) : [] });
     if (content) setExtensionPrompt(TABLE_REFERENCE_PROMPT_KEY, content, config.injection.position, config.injection.depth, false, config.injection.role);
 }

@@ -20,7 +20,7 @@ export const PLAIN = Object.freeze({
     'homeStatus.module.mounted': '已挂载',
     'homeStatus.module.pending': '未确认挂载',
     'homeStatus.module.unknown': '状态不可读',
-    'homeStatus.module.plot': '剧情优化',
+    'homeStatus.module.plot': '记忆管理',
     'homeStatus.module.combat': '战斗演算',
     'homeStatus.cache': '缓存授权有效期',
     'homeStatus.cache.absent': '无已激活缓存',

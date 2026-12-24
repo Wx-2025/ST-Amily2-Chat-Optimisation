@@ -1,3 +1,5 @@
+import { showModelHelp, connectionMessage } from '../../ui/model-feedback.js';
+import { t } from '../../utils/i18n/index.js';
 import { extension_settings, getContext } from "/scripts/extensions.js";
 import { characters, this_chid, getRequestHeaders, saveSettingsDebounced, eventSource, event_types } from "/script.js";
 import { extensionName } from "../../utils/settings.js";
@@ -113,7 +115,7 @@ export async function callJqyhAI(messages, options = {}) {
     if (finalOptions.apiMode !== 'sillytavern_preset') {
         if (!finalOptions.apiUrl || !finalOptions.model || !finalOptions.apiKey) {
             console.warn("[Amily2-Jqyh外交部] API配置不完整，无法调用AI");
-            toastr.error("剧情优化前置（JQYH）未配置 API 连接配置，请前往 API 连接配置面板分配 profile 或填写 JQYH 独立设置。", "Amily2-JQYH 未配置");
+            showModelHelp('PlotOptimization', t('setup.missingMemory'), 'exampleMemoryApi');
             return null;
         }
     }
@@ -148,31 +150,13 @@ export async function callJqyhAI(messages, options = {}) {
                 return null;
         }
 
-        if (!responseContent) {
-            console.warn('[Amily2-Jqyh外交部] 未能获取AI响应内容');
-            return null;
-        }
-
-        return responseContent;
+        return responseContent ?? '';
 
     } catch (error) {
         if (error?.name === 'AbortError') throw error;
         console.error(`[Amily2-Jqyh外交部] API调用发生错误:`, error);
 
-        if (error.message.includes('400')) {
-            toastr.error(`API请求格式错误 (400): 请检查消息格式和模型配置`, "Jqyh API调用失败");
-        } else if (error.message.includes('401')) {
-            toastr.error(`API认证失败 (401): 请检查API Key配置`, "Jqyh API调用失败");
-        } else if (error.message.includes('403')) {
-            toastr.error(`API访问被拒绝 (403): 请检查权限设置`, "Jqyh API调用失败");
-        } else if (error.message.includes('429')) {
-            toastr.error(`API调用频率超限 (429): 请稍后重试`, "Jqyh API调用失败");
-        } else if (error.message.includes('500')) {
-            toastr.error(`API服务器错误 (500): 请稍后重试`, "Jqyh API调用失败");
-        } else {
-            toastr.error(`API调用失败: ${error.message}`, "Jqyh API调用失败");
-        }
-
+        showModelHelp('PlotOptimization', connectionMessage(error), 'exampleMemoryApi');
         return null;
     }
 }
@@ -214,7 +198,7 @@ async function callJqyhOpenAITest(messages, options) {
     });
 
     if (!response.ok) {
-        throw new Error(`Jqyh全兼容API请求失败: ${response.status}`);
+        throw Object.assign(new Error('Model request failed'), { status: response.status });
     }
 
     const responseData = await readOpenAICompatibleResponse(response, {
@@ -377,53 +361,11 @@ export async function fetchJqyhModels() {
 }
 
 export async function testJqyhApiConnection() {
-    console.log('[Amily2号-Jqyh外交部] 开始API连接测试');
-
-    const apiSettings = await getJqyhApiSettings();
-
-    if (apiSettings.apiMode === 'sillytavern_preset') {
-        if (!apiSettings.tavernProfile) {
-            toastr.error('未配置SillyTavern预设ID', 'Jqyh API连接测试失败');
-            return false;
-        }
-    } else {
-        if (!apiSettings.apiUrl || !apiSettings.apiKey || !apiSettings.model) {
-            toastr.error('API配置不完整，请检查URL、Key和模型', 'Jqyh API连接测试失败');
-            return false;
-        }
+    const response = await callJqyhAI([{ role: 'user', content: 'Reply with OK.' }], { maxTokens: 128 });
+    if (response && response.trim()) {
+        toastr.success(t('setup.testOk'), undefined, { escapeHtml: true });
+        return true;
     }
-
-    try {
-        toastr.info('正在发送测试消息"你好！"...', 'Jqyh API连接测试');
-
-        const userName = window.SillyTavern.getContext?.()?.name1 || '用户';
-        const systemPrompt = `接下来用户会使用测试按钮测试api连接是否正常，请回复ta连接是正常的，称呼用户为：“${userName}大人”，并复述群号1060183271，告知ta，本扩展开发者：“诗与酒.”正静待ta的入驻。`;
-
-        const testMessages = [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: '你好！' }
-        ];
-
-        const response = await callJqyhAI(testMessages);
-
-        if (response && response.trim()) {
-            toastr.success(
-                `连接测试成功！AI回复: "${response}"`,
-                'Jqyh API连接测试成功',
-                { escapeHtml: true },
-            );
-            return true;
-        } else {
-            throw new Error('API未返回有效响应');
-        }
-
-    } catch (error) {
-        console.error('[Amily2号-Jqyh外交部] 连接测试失败:', error);
-        toastr.error(
-            `连接测试失败: ${error.message}`,
-            'Jqyh API连接测试失败',
-            { escapeHtml: true },
-        );
-        return false;
-    }
+    if (response !== null) toastr.error(t('setup.testEmpty'));
+    return false;
 }

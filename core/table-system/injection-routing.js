@@ -1,3 +1,4 @@
+import { effectiveFillingMode, isLite } from '../../utils/edition.js';
 import { normalizeProgressiveMemorySettings, isSensitiveColumnName } from '../progressive-memory/policy.js';
 import { isInactiveRow } from './row-lifecycle.js';
 import { captureChatScope } from './infra/chat-scope.js';
@@ -64,7 +65,8 @@ export function resolveTableRoute(table, config, settings = {}) {
     const binding = config.routes.find(item => item.tableId === table.id && item.groupId === table.groupId);
     const requested = binding?.route ?? 'auto';
     const progressive = configuredProgressiveTables(settings.progressive_memory);
-    const configured = progressive.ids.has(table.id) && table.groupId === progressive.groupId;
+    const configured = !isLite && progressive.ids.has(table.id) && table.groupId === progressive.groupId;
+    if (isLite && requested === 'progressive') return { requested, route: 'off', reason: null, binding };
     const route = requested === 'auto' ? (configured ? 'progressive' : 'legacy') : requested;
     const reason = route === 'progressive' && !configured ? 'progressive-source-not-configured'
         : route === 'super-memory' && settings.super_memory_enabled === false ? 'super-memory-disabled' : null;
@@ -93,7 +95,7 @@ export function renderTableReferences(tables, config, settings) {
         const resolved = resolveTableRoute(table, config, settings);
         if (table.owner !== 'user' || resolved.route !== 'reference') continue;
         // In main-api mode the same table is already supplied as editing input.
-        if (!['secondary-api', 'optimized'].includes(settings.filling_mode)
+        if (!['secondary-api', 'optimized'].includes(effectiveFillingMode(settings))
             && settings.table_injection_enabled && table.groupId === settings.activeTableGroupId
             && (!settings.mainApiFillTableIds || settings.mainApiFillTableIds.includes(table.id))) continue;
         const columns = referenceColumns(table).filter(column => resolved.binding.columnIds.includes(column.id));

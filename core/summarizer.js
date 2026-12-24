@@ -1,3 +1,5 @@
+import { t } from '../utils/i18n/index.js';
+import { showModelHelp, connectionMessage } from '../ui/model-feedback.js';
 import { extension_settings, getContext } from "/scripts/extensions.js";
 import { characters } from "/script.js";
 import { world_info } from "/scripts/world-info.js";
@@ -470,10 +472,7 @@ async function buildPlotOptimizationMessages(mainPrompt, systemPrompt, worldbook
 export async function processPlotOptimization(currentUserMessage, contextMessages, cancellationState = { isCancelled: false }, onProgress = () => {}) {
     const settings = extension_settings[extensionName];
 
-    // 随机文案生成器
-    const getRandomText = (options) => options[Math.floor(Math.random() * options.length)];
-
-    onProgress(getRandomText(['正在启动神经记忆引擎...', '正在连接潜意识深层...', '正在初始化思维矩阵...']));
+    onProgress('正在准备记忆…');
 
     if (settings.plotOpt_enabled === false) {
         onProgress('记忆管理未启用', false, true);
@@ -539,15 +538,15 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
             { context: 'plotOptimization', settings },
         );
 
-        onProgress(getRandomText(['正在进行情感光谱分析...', '正在解析情绪波动频率...', '正在捕捉微表情信号...']), false);
-        onProgress(getRandomText(['正在进行情感光谱分析...', '正在解析情绪波动频率...', '正在捕捉微表情信号...']), true);
+        onProgress('正在读取提示词…', false);
+        onProgress('正在读取提示词…', true);
 
-        onProgress(getRandomText(['正在检索核心记忆碎片...', '正在唤醒沉睡的过往...', '正在回溯时间线...']), false);
+        onProgress('正在读取世界书…', false);
         const worldbook = await getPlotOptimizedWorldbookPlan(context, settings);
-        onProgress(getRandomText(['正在检索核心记忆碎片...', '正在唤醒沉睡的过往...', '正在回溯时间线...']), true);
+        onProgress('正在读取世界书…', true);
 
         // --- EJS 預處理（劇情優化專用）---
-        onProgress(getRandomText(['正在解析多维剧情逻辑...', '正在构建动态世界观...', '正在编译因果律...']), false);
+        onProgress('正在处理世界书模板…', false);
         try {
             if (settings.plotOpt_ejsEnabled !== false && globalThis.EjsTemplate?.evalTemplate && globalThis.EjsTemplate?.prepareContext) {
                 const safeUser = (userMessageContent ?? '').toString();
@@ -638,11 +637,11 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
             toastr.error('EJS 预处理初始化失败，已中止。', 'Amily2号');
             return null; // 直接中止，不送出訊息
         }
-        onProgress(getRandomText(['正在解析多维剧情逻辑...', '正在构建动态世界观...', '正在编译因果律...']), true);
+        onProgress('正在处理世界书模板…', true);
 
         // 虚构步骤：记忆校准
-        onProgress(getRandomText(['正在校准记忆偏差...', '正在强化神经突触连接...', '正在同步灵魂共鸣率...']), false);
-        onProgress(getRandomText(['正在校准记忆偏差...', '正在强化神经突触连接...', '正在同步灵魂共鸣率...']), true);
+        onProgress('正在整理聊天记录…', false);
+        onProgress('正在整理聊天记录…', true);
 
         let tableContent = '';
         // Handle table enabled setting which can be boolean (legacy) or string
@@ -707,7 +706,7 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
         let apiResponse = '';
 
         if (settings.plotOpt_concurrentEnabled) {
-            onProgress(getRandomText(['正在编织思维导图 (LLM-A)...', '正在重构对话上下文 (LLM-A)...']), false);
+            onProgress('正在整理要发给模型的内容…', false);
             
             // Determine where to send table content
             const mainTableContent = tableEnabledValue === 'main' ? tableContent : '';
@@ -716,22 +715,22 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
             const { messages: mainMessages, report: mainReport } = await buildPlotOptimizationMessages(
                 mainPrompt, systemPrompt, worldbook, mainTableContent, history, currentUserMessage,
             );
-            onProgress(getRandomText(['正在编织思维导图 (LLM-A)...', '正在重构对话上下文 (LLM-A)...']), true);
+            onProgress('正在整理要发给模型的内容…', true);
             
             console.groupCollapsed(`[${extensionName}] 发送给主AI的最终请求内容`);
             console.dir(mainMessages);
             console.groupEnd();
             
             // 提前通知 LLM-B 开始准备，让进度条尽早出现
-            onProgress(getRandomText(['正在检索辅助记忆 (LLM-B)...', '正在扫描平行世界线 (LLM-B)...']), false);
+            onProgress('正在读取辅助记忆… (LLM-B)', false);
 
-            onProgress(getRandomText(['正在与核心意识同步 (LLM-A)...', '正在等待灵魂共鸣 (LLM-A)...']), false);
+            onProgress('正在等待模型回复…', false);
             assertRequestCurrent();
             if (cancellationState.isCancelled) return null;
-            const mainOptions = { slot: 'plotOpt', ...requestOptions('main', mainReport) };
+            const mainOptions = { slot: 'plotOpt', throwOnError: true, ...requestOptions('main', mainReport) };
             const promise1 = callAI(mainMessages, mainOptions).then(res => {
                 assertRequestCurrent();
-                onProgress(getRandomText(['正在与核心意识同步 (LLM-A)...', '正在等待灵魂共鸣 (LLM-A)...']), true);
+                onProgress('正在等待模型回复…', true);
                 return res;
             });
             // LLM-B preparation can fail while A is already in flight.
@@ -746,9 +745,9 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
                 plotOpt_worldbookCharLimit: settings.plotOpt_concurrentWorldbookCharLimit,
             };
             const concurrentWorldbook = await getPlotOptimizedWorldbookPlan(context, concurrentApiSettings, true);
-            onProgress(getRandomText(['正在检索辅助记忆 (LLM-B)...', '正在扫描平行世界线 (LLM-B)...']), true);
+            onProgress('正在读取辅助记忆… (LLM-B)', true);
             
-            onProgress(getRandomText(['正在构建辅助思维模型 (LLM-B)...', '正在解析潜意识逻辑 (LLM-B)...']), false);
+            onProgress('正在整理第二个模型的输入… (LLM-B)', false);
             const concurrentMainPrompt = settings.plotOpt_concurrentMainPrompt || mainPrompt;
             const concurrentSystemPrompt = settings.plotOpt_concurrentSystemPrompt || systemPrompt;
             
@@ -757,13 +756,13 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
                 concurrentMainPrompt, concurrentSystemPrompt, concurrentWorldbook, concurrentTableContent, history, currentUserMessage,
                 'concurrent_plot_optimization',
             );
-            onProgress(getRandomText(['正在构建辅助思维模型 (LLM-B)...', '正在解析潜意识逻辑 (LLM-B)...']), true);
+            onProgress('正在整理第二个模型的输入… (LLM-B)', true);
 
             console.groupCollapsed(`[${extensionName}] 发送给并发AI的最终请求内容`);
             console.dir(concurrentMessages);
             console.groupEnd();
 
-            onProgress(getRandomText(['正在进行深度逻辑推演 (LLM-B)...', '正在计算情感最优解 (LLM-B)...']), false);
+            onProgress('正在等待模型回复… (LLM-B)', false);
             try {
                 assertRequestCurrent();
             } catch (error) {
@@ -776,7 +775,7 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
             if (cancellationState.isCancelled) return null;
             const promise2 = callConcurrentAI(concurrentMessages, requestOptions('concurrent', concurrentReport)).then(res => {
                 assertRequestCurrent();
-                onProgress(getRandomText(['正在进行深度逻辑推演 (LLM-B)...', '正在计算情感最优解 (LLM-B)...']), true);
+                onProgress('正在等待模型回复… (LLM-B)', true);
                 return res;
             });
 
@@ -789,7 +788,7 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
 
             if (!mainResponse && !concurrentResponse) {
                 console.error(`[${extensionName}] 所有并发API调用均失败或返回空。`);
-                toastr.error('并发剧情优化失败，所有模型均未返回有效内容。', '优化失败');
+                showModelHelp('PlotOptimization', t('setup.failMemory'), 'exampleMemoryApi');
                 return null;
             }
             
@@ -797,21 +796,20 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
             apiResponse = [mainResponse, concurrentResponse].filter(Boolean).join('\n\n');
             
         } else {
-            onProgress('未启用 LLM-B (并发模型)', false, true);
-            onProgress(getRandomText(['正在编织思维导图...', '正在重构对话上下文...']), false);
+            onProgress('正在整理要发给模型的内容…', false);
             const mainTableContent = tableEnabledValue === 'main' ? tableContent : '';
 
             const { messages: mainMessages, report: mainReport } = await buildPlotOptimizationMessages(
                 mainPrompt, systemPrompt, worldbook, mainTableContent, history, currentUserMessage,
             );
-            onProgress(getRandomText(['正在编织思维导图...', '正在重构对话上下文...']), true);
+            onProgress('正在整理要发给模型的内容…', true);
 
             console.groupCollapsed(`[${extensionName}] 发送给主AI的最终请求内容`);
             console.dir(mainMessages);
             console.groupEnd();
 
-            onProgress(getRandomText(['正在与核心意识进行深度同步...', '正在等待灵魂共鸣...']), false);
-            const mainOptions = { slot: 'plotOpt', ...requestOptions('main', mainReport) };
+            onProgress('正在等待模型回复…', false);
+            const mainOptions = { slot: 'plotOpt', throwOnError: true, ...requestOptions('main', mainReport) };
             let attempt = 0;
             const maxAttempts = 3;
             let success = false;
@@ -819,7 +817,7 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
             while (attempt < maxAttempts && !success) {
                 if (cancellationState.isCancelled) {
                     console.log(`[${extensionName}] 优化任务在尝试前被中止。`);
-                    onProgress(getRandomText(['正在与核心意识进行深度同步...', '正在等待灵魂共鸣...']), false, true);
+                    onProgress('正在等待模型回复…', false, true);
                     return null;
                 }
                 attempt++;
@@ -831,7 +829,7 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
 
                 if (cancellationState.isCancelled) {
                     console.log(`[${extensionName}] 优化任务在API调用后被中止。`);
-                    onProgress(getRandomText(['正在与核心意识进行深度同步...', '正在等待灵魂共鸣...']), false, true);
+                    onProgress('正在等待模型回复…', false, true);
                     return null;
                 }
 
@@ -853,9 +851,9 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
             }
 
             if (!success) {
-                onProgress(getRandomText(['正在与核心意识进行深度同步...', '正在等待灵魂共鸣...']), false, true);
+                onProgress('正在等待模型回复…', false, true);
                 console.error(`[${extensionName}] 已达到最大重试次数 (${maxAttempts}) 且未获得符合要求的回复，优化任务中止。`);
-                toastr.error(`剧情优化在 ${maxAttempts} 次尝试后失败。`, "优化失败");
+                showModelHelp('PlotOptimization', t('setup.shortMemory'), 'exampleMemoryApi');
                 return null;
             }
         }
@@ -892,7 +890,7 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
                 finalContentToAppend = optimizedContent;
             }
 
-            onProgress('记忆重构完成，正在注入...', true);
+            onProgress('记忆已整理好，正在生成回复。', true);
             return { contentToAppend: finalContentToAppend };
         } else {
             return null;
@@ -901,12 +899,14 @@ export async function processPlotOptimization(currentUserMessage, contextMessage
     } catch (error) {
         if (isTableFillRequestLeaseError(error) || error?.code === 'HISTORIOGRAPHY_SCOPED_REQUEST_CHANGED') {
             console.warn(`[${extensionName}] 剧情优化期间聊天或表格状态发生变化，已丢弃过期结果。`, error);
-            toastr.warning('聊天或表格已变化，本次剧情优化结果已安全丢弃。', '优化已停止');
+            toastr.warning(t('setup.memoryChanged'));
             return null;
         }
         if (error?.name === 'AbortError' && cancellationState.isCancelled) return null;
         console.error(`[${extensionName}] 剧情优化任务发生严重错误:`, error);
-        toastr.error(`剧情优化任务失败: ${error.message}`, '严重错误');
+        const message = error.code === 'MEMORY_CONNECTION_MISSING' ? t('setup.missingMemory')
+            : error.status ? connectionMessage(error) : t('setup.failMemory');
+        showModelHelp('PlotOptimization', message, 'exampleMemoryApi');
         return null;
     } finally {
         console.timeEnd('剧情优化任务总耗时');

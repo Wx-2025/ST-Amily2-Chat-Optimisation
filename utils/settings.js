@@ -1,3 +1,4 @@
+import { selectEdition } from './edition.js';
 import { extension_settings } from "/scripts/extensions.js";
 import { saveSettingsDebounced } from "/script.js";
 import { pluginAuthStatus } from "./auth-state.js";
@@ -15,6 +16,9 @@ export const extensionName = _tpIdx >= 0
     : "ST-Amily2-Chat-Optimisation"; // 兜底，非标准部署时使用
 export const extensionBasePath = new URL('..', import.meta.url).href.replace(/\/$/, '');
 
+
+export const firstInstallation = !Object.hasOwn(extension_settings, extensionName);
+selectEdition(extension_settings[extensionName]);
 
 // =============================================================================
 // Prompt template strings extracted as module-level constants for readability

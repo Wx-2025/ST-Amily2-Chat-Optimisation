@@ -1,3 +1,4 @@
+import { effectiveFillingMode } from '../../utils/edition.js';
 
 import { setExtensionPrompt } from '/script.js';
 import { extension_settings, getContext } from '/scripts/extensions.js';
@@ -30,7 +31,7 @@ export function generateTableContent() {
             const group = readChatTableState(getContext())?.tableGroups.groups.find(item => item.id === tableGroupId);
             if (group?.aiAccess !== 'profile') return '';
         }
-        const fillingMode = settings.filling_mode || 'main-api';
+        const fillingMode = effectiveFillingMode(settings);
 
         if (fillingMode === 'secondary-api') {
             const contentOnlyTemplate = "##以下内容是故事发生的剧情中提取出的内容，已经转化为表格形式呈现给你，请将以下内容作为后续剧情的一部分参考：\n{{{Amily2TableDataContent}}}";

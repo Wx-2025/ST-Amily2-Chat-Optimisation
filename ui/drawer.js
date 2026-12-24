@@ -1,4 +1,4 @@
-import { getSlideToggleOptions, saveSettingsDebounced, eventSource, event_types } from '/script.js';
+import { getSlideToggleOptions, eventSource, event_types } from '/script.js';
 import { slideToggle } from '/lib.js';
 import { extension_settings, renderExtensionTemplateAsync, getContext } from "/scripts/extensions.js";
 import { extensionName, extensionBasePath, defaultSettings } from "../utils/settings.js";
@@ -18,7 +18,8 @@ import { fetchModels } from "../core/api.js";
 import registry from '../SL/module/ModuleRegistry.js';
 import { registerAllModules } from '../SL/module/register-all.js';
 import { applyTranslations, t } from '../utils/i18n/index.js';
-import { showInitialLocaleChoice } from '../utils/i18n/onboarding.js';
+import { isLite } from '../utils/edition.js';
+import { prepareWorkspace, bindWorkspace } from './workspace.js';
 import { mountHomeStatus } from './home-status.js';
 import { bindDiagnosticPanel } from './diagnostic-bindings.js';
 const extensionFolderPath = `scripts/extensions/third-party/${extensionName}`;
@@ -84,7 +85,7 @@ async function loadSettings() {
   $("#expiry_info").html(displayExpiryInfo());
   updateUI();
 
-  if (pluginAuthStatus.authorized && extension_settings[extensionName].apiUrl) {
+  if (!isLite && pluginAuthStatus.authorized && extension_settings[extensionName].apiUrl) {
     const cachedModels = localStorage.getItem("cached_models_amily2");
     if (cachedModels) {
       const models = JSON.parse(cachedModels);
@@ -117,7 +118,7 @@ async function initializePanel(contentPanel, errorContainer) {
         const mainContainer = contentPanel.find('#amily2_chat_optimiser');
 
         if (mainContainer.length) {
-            // 2. 注册所有模块 → 统一 init + mount
+            prepareWorkspace(mainContainer[0]);
             registerAllModules();
             await registry.mountAll({
                 baseUrl: extensionFolderPath + '/',
@@ -131,20 +132,18 @@ async function initializePanel(contentPanel, errorContainer) {
         // 4. 加载设置（模型列表等）
         await loadSettings();
         try {
-            bindHomeStatus(mainContainer[0]);
+            if (!isLite) bindHomeStatus(mainContainer[0]);
         } catch (error) {
             disposeHomeStatus();
             console.warn('[Amily2] Home status panel unavailable:', error);
         }
-        disposeDiagnostics = bindDiagnosticPanel(mainContainer[0], { isAllowed: () => pluginAuthStatus.authorized });
+        if (!isLite) disposeDiagnostics = bindDiagnosticPanel(mainContainer[0], { isAllowed: () => pluginAuthStatus.authorized });
+        bindWorkspace(mainContainer[0], contentPanel[0]);
         applyTranslations(mainContainer[0]);
 
         contentPanel.data("initialized", true);
         console.log("[Amily-重构] 模块注册式架构已就绪，已挂载模块:", registry.names().join(', '));
         applyUpdateIndicator();
-        showInitialLocaleChoice(() => extension_settings[extensionName], {
-            save: saveSettingsDebounced,
-        });
     } catch (error) {
         disposeHomeStatus();
         disposeDiagnostics();

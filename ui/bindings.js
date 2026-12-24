@@ -1,3 +1,4 @@
+import { isLite } from '../utils/edition.js';
 import { extension_settings, getContext } from "/scripts/extensions.js";
 import { characters, this_chid, saveSettingsDebounced, eventSource, event_types } from "/script.js";
 import { defaultSettings, extensionName, saveSettings, extensionBasePath } from "../utils/settings.js";
@@ -508,7 +509,7 @@ export function bindModalEvents() {
         refreshButton.insertAdjacentElement('afterend', testButton);
     }
 
-    bindAmily2ModalWorldBookSettings();
+    if (!isLite) bindAmily2ModalWorldBookSettings();
 
     const container = $("#amily2_drawer_content").length ? $("#amily2_drawer_content") : $("#amily2_chat_optimiser");
     let deviceCredentialStatusRevision = 0;
@@ -1169,7 +1170,7 @@ export function bindModalEvents() {
             case 'amily2_open_super_memory':
                 if (!hasSuperMemoryAccess()) {
                     toastr.warning(t('shell.access.superMemory'), t('shell.access.denied'));
-                    mainPanel.show();
+                    (isLite ? memorisationFormsPanel : mainPanel).show();
                     return;
                 }
                 superMemoryPanel.show();
@@ -1816,10 +1817,10 @@ function loadAndApplyCustomColors(container) {
             savedLayout = null;
         }
     }
-    const activeLayout = savedLayout === 'legacy' ? 'legacy' : 'modern';
+    const activeLayout = isLite || savedLayout === 'legacy' ? 'legacy' : 'modern';
     applyHomeLayoutAttribute(activeLayout, container);
     container.find('#amily2_home_layout').val(activeLayout);
-    initRouterShell();
+    if (!isLite) initRouterShell();
     setActiveHomeTab('core', container);
 
     const dockEnabled = getFloatingDockEnabled();

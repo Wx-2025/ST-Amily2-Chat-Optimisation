@@ -1,3 +1,4 @@
+import { isLite } from '../../utils/edition.js';
 import { applyTranslations, subscribeLocaleChange, t } from '../../utils/i18n/index.js';
 
 const ROUTE_OPTION_DEFS = [
@@ -283,7 +284,10 @@ export function bindTableInjectionRoutingControls(panel, {
 
             const routeSelect = el(doc, 'select', 'text_pole am2-tr-select');
             ROUTE_OPTION_DEFS.forEach((opt) => {
+                const classicOnly = isLite && opt.value === 'progressive';
+                if (classicOnly && draftRow.route !== opt.value) return;
                 const o = i18nEl(doc, 'option', opt.key);
+                o.disabled = classicOnly;
                 o.value = opt.value;
                 routeSelect.append(o);
             });

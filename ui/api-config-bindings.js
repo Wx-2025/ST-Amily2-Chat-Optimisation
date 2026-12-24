@@ -1,3 +1,4 @@
+import { isLite } from '../utils/edition.js';
 /**
  * api-config-bindings.js — API 连接配置面板 UI 事件绑定
  *
@@ -25,7 +26,7 @@ import { getRequestHeaders, saveSettingsDebounced } from '/script.js';
 import { extension_settings } from '/scripts/extensions.js';
 import { extensionName, extensionBasePath } from '../utils/settings.js';
 import { testApiConnection } from '../core/api.js';
-import { getEmbeddings } from '../core/rag-api.js';
+import { executeRerank, filterModels, getEmbeddings } from '../core/rag-api.js';
 import { embeddingEndpointForProvider } from '../core/api/embedding-transport.js';
 import { testJqyhApiConnection } from '../core/api/JqyhApi.js';
 import { testConcurrentApiConnection } from '../core/api/ConcurrentApi.js';
@@ -43,13 +44,9 @@ import {
 } from '../utils/api-vendor.js';
 
 // 槽位 → 真实测试函数映射（发送聊天请求验证连接）
-// plotOpt 槽位同时服务剧情优化和 JQYH（互斥），根据启用状态选择测试函数
 const SLOT_TEST_FNS = {
     main:        testApiConnection,
-    plotOpt:     () => {
-        const s = extension_settings[extensionName] || {};
-        return s.jqyhEnabled ? testJqyhApiConnection() : testApiConnection();
-    },
+    plotOpt:     testJqyhApiConnection,
     plotOptConc: testConcurrentApiConnection,
     ngms:        testNgmsApiConnection,
     nccs:        testNccsApiConnection,
@@ -168,6 +165,18 @@ export function bindApiConfigPanel(container) {
         _handleProviderChange($c, provider);
         await _autofillVendorUrl($c, provider);
     });
+
+    $c.find('#amily2_pf_url, #amily2_pf_key, #amily2_pf_provider').on('input', () => {
+        $c.find('#amily2_pf_model_select').empty().hide();
+        $c.find('#amily2_pf_model').show();
+    });
+    $c.find('#amily2_pf_model_select').on('change', function () {
+        if (this.value) return;
+        $(this).hide();
+        $c.find('#amily2_pf_model').show().trigger('focus');
+    });
+    $c.find('#amily2_pf_url, #amily2_pf_key, #amily2_pf_provider, #amily2_pf_model, #amily2_pf_model_select')
+        .on('input', () => clearApiTableText($c.find('#amily2_pf_test_result')).text(''));
 
     // 获取模型列表
     $c.find('#amily2_pf_fetch_models').on('click', () => _fetchModels($c));
@@ -1000,7 +1009,7 @@ export function renderSlotAssignments($c) {
         { key: 'rerank', title: 'apiTableUi.api.rerankGroup' },
     ];
 
-    const entries = Object.entries(SLOTS);
+    const entries = Object.entries(SLOTS).filter(([slot]) => !isLite || ['plotOpt', 'plotOptConc', 'ngms', 'nccs', 'tableFilling', 'ragEmbed', 'ragRerank'].includes(slot));
     const html = groups.map(g => {
         const items = entries.filter(([, info]) => info.type === g.key);
         if (!items.length) return '';
@@ -1033,7 +1042,7 @@ export function renderSlotAssignments($c) {
                         ${options}
                     </select>
                     <button class="am2-ac-iconbtn amily2_slot_test" data-slot="${slot}"
-                            ${apiTableAttr('apiTableUi.api.test')} type="button" ${assigned ? '' : 'disabled'}>
+                            ${apiTableAttr('apiTableUi.api.test')} type="button" ${assigned && SLOT_TEST_FNS[slot] ? '' : 'hidden disabled'}>
                         <i class="fas fa-bolt"></i>
                     </button>
                 </div>
@@ -1069,8 +1078,7 @@ export function renderSlotAssignments($c) {
                 toastr.warning(t('apiTableUi.api.testUnsupported'), slot);
                 return;
             }
-            const profile = await apiProfileManager.getAssignedProfile(slot);
-            if (!profile) {
+            if (!apiProfileManager.getAssignment(slot)) {
                 toastr.warning(t('apiTableUi.api.slotUnassigned'), slot);
                 return;
             }
@@ -1385,7 +1393,7 @@ async function _fetchModels($c) {
     if (!apiUrl) { toastr.warning(t('apiTableUi.api.addressRequired')); return; }
 
     const $btn = $c.find('#amily2_pf_fetch_models').prop('disabled', true);
-    $btn.html(`<i class="fas fa-spinner fa-spin"></i> ${apiTableHtml('apiTableUi.api.fetching')}`);
+    $btn.html(`<i class="fas fa-spinner fa-spin"></i> ${apiTableHtml('apiTableUi.api.fetch')}`);
 
     try {
         const connection = await _prepareProfileConnection($c, 'models');
@@ -1445,16 +1453,20 @@ async function _fetchModels($c) {
         }
 
         connection.assertCurrent();
-        if (models.length === 0) {
-            toastr.warning(t('apiTableUi.api.modelsEmpty'));
+        const type = $c.find('#amily2_pf_type').val();
+        models = filterModels(models, type);
+        if (!models.length) {
+            $c.find('#amily2_pf_model_select').empty().hide();
+            $c.find('#amily2_pf_model').show();
+            toastr.warning(t('setup.noModels.' + type));
             return;
         }
 
         models.sort((a, b) => a.localeCompare(b));
 
-        const currentVal = $c.find('#amily2_pf_model').val().trim();
         const $sel = $c.find('#amily2_pf_model_select');
-        $sel.html(models.map(m => `<option value="${_escapeHtml(m)}">${_escapeHtml(m)}</option>`).join(''));
+        const currentVal = $sel.is(':visible') ? $sel.val() : $c.find('#amily2_pf_model').val().trim();
+        $sel.empty().append(...models.map(id => new Option(id, id)), new Option(t('setup.enterManually'), ''));
         if (currentVal && models.includes(currentVal)) $sel.val(currentVal);
         $c.find('#amily2_pf_model').hide();
         $sel.show();
@@ -1484,7 +1496,7 @@ async function _testConnection($c) {
 
     const $btn    = $c.find('#amily2_pf_test_conn').prop('disabled', true);
     const $result = setApiTableText($c.find('#amily2_pf_test_result'), 'apiTableUi.api.testing').css('color', 'var(--SmartThemeQuoteColor)');
-    $btn.html(`<i class="fas fa-spinner fa-spin"></i> ${apiTableHtml('apiTableUi.api.testing')}`);
+    $btn.html(`<i class="fas fa-spinner fa-spin"></i> ${apiTableHtml('apiTableUi.api.test')}`);
 
     try {
         const connection = await _prepareProfileConnection($c, 'test');
@@ -1494,6 +1506,20 @@ async function _testConnection($c) {
         }
         connection.assertCurrent();
         const { apiKey } = connection;
+        if ($c.find('#amily2_pf_type').val() === 'rerank') {
+            const $select = $c.find('#amily2_pf_model_select');
+            const model = ($select.is(':visible') ? $select.val() : $c.find('#amily2_pf_model').val()).trim();
+            if (!model) {
+                setApiTableText($result, 'apiTableUi.api.rerankRequired').css('color', 'var(--warning-color)');
+                return;
+            }
+            const settings = { url: apiUrl, apiKey, model, top_n: 1, apiMode: provider === 'sillytavern_backend' ? 'st_backend' : 'custom' };
+            const { results } = await executeRerank('猫', ['猫', '树'], savedProfile ? bindSlotProfileRateLimit(settings, savedProfile) : settings);
+            connection.assertCurrent();
+            setApiTableText($result, results.length ? 'apiTableUi.api.rerankPassed' : 'apiTableUi.api.rerankEmpty')
+                .css('color', results.length ? 'var(--green)' : 'var(--warning-color)');
+            return;
+        }
         if ($c.find('#amily2_pf_type').val() === 'embedding') {
             const $modelSelect = $c.find('#amily2_pf_model_select');
             const model = ($modelSelect.is(':visible') ? $modelSelect.val() : $c.find('#amily2_pf_model').val()).trim();
@@ -1618,7 +1644,7 @@ async function _testConnection($c) {
         setApiTableText($result, 'apiTableUi.api.cannotConnect', () => ({ error: t(errorKey) })).css('color', 'var(--warning-color)');
         toastr.error(t('apiTableUi.api.connectionFailed', { error: t(errorKey) }));
     } finally {
-        $btn.prop('disabled', false).html(`<i class="fas fa-plug"></i> ${apiTableHtml('apiTableUi.api.testConnection')}`);
+        $btn.prop('disabled', false).html(`<i class="fas fa-bolt"></i> ${apiTableHtml('apiTableUi.api.test')}`);
     }
 }
 

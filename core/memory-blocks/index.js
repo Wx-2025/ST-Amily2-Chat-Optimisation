@@ -105,6 +105,7 @@ export {
 } from './custom-blocks.js';
 
 import './ai-call-handler.js'; // 副作用：注册 'ai_call' handler
+import { isLite } from '../../utils/edition.js';
 import { registerBuiltinBlocks } from './builtin-blocks.js';
 import { registerCombatReportMemoryBlock } from './combat-report-block.js';
 import { syncCustomBlocksFromSettings } from './custom-blocks.js';
@@ -112,7 +113,7 @@ import { syncCustomBlocksFromSettings } from './custom-blocks.js';
 // 导入此模块即完成内置块注册与自定义块重放（均幂等）。
 // ST 在 import 扩展脚本前已加载完 extension_settings，此时读取是安全的。
 registerBuiltinBlocks();
-registerCombatReportMemoryBlock();
+if (!isLite) registerCombatReportMemoryBlock();
 syncCustomBlocksFromSettings();
 
 export {

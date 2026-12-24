@@ -1,3 +1,4 @@
+import { effectiveFillingMode } from '../../utils/edition.js';
 import { TABLE_ROUTING_KEY, TABLE_ROUTES, readTableRouting, normalizeTableRouting, resolveTableRoute,
     referenceColumns, routingError } from './injection-routing.js';
 import { captureChatScope, chatScopesMatch } from './infra/chat-scope.js';
@@ -33,7 +34,7 @@ export function createTableRoutingController(host) {
                 return { tableId: table.id, groupId: table.groupId, name: table.name, ...resolved,
                     columns: referenceColumns(table).map(column => ({ id: column.id, label: column.label ?? column.id })),
                     columnIds: binding?.columnIds ?? [],
-                    mainApiFillInput: !['secondary-api', 'optimized'].includes(settings.filling_mode) && !!settings.table_injection_enabled,
+                    mainApiFillInput: !['secondary-api', 'optimized'].includes(effectiveFillingMode(settings)) && !!settings.table_injection_enabled,
                     superMemorySyncEnabled: settings.superMemory_tableSettings?.[table.name]?.sync !== false,
                 };
             }) };

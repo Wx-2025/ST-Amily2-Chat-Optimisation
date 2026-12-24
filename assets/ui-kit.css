@@ -2265,11 +2265,15 @@
 #amily2_api_config_panel .am2-ac-combo {
     display: flex;
     gap: 6px;
-    align-items: stretch;
+    align-items: center;
 }
 
 #amily2_api_config_panel .am2-ac-combo > .am2-ac-input {
-    flex: 1 1 auto;
+    flex: 1 1 0;
+    margin: 0 !important;
+    appearance: auto;
+    min-width: 0;
+    text-overflow: ellipsis;
 }
 
 #amily2_api_config_panel .am2-ac-hint {
@@ -2296,10 +2300,8 @@
     color: #a78bfa;
 }
 
-#amily2_api_config_panel .am2-ac-testline {
-    display: flex;
-    align-items: center;
-    gap: 10px;
+#amily2_api_config_panel .am2-ac-test-result:empty {
+    display: none;
 }
 
 #amily2_api_config_panel .am2-ac-test-result {

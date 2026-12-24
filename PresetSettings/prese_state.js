@@ -82,7 +82,7 @@ function showUpdateDialog() {
     });
 }
 
-export function loadPresets() {
+export function loadPresets(checkVersion = true) {
     const saved = localStorage.getItem(SETTINGS_KEY);
     if (saved) {
         try {
@@ -100,7 +100,11 @@ export function loadPresets() {
     }
     
     loadActivePreset();
-    checkPromptVersion();
+    if (!saved && !localStorage.getItem('amily2_prompt_presets_v2')) {
+        localStorage.setItem('amily2_prompt_version', CURRENT_PROMPT_VERSION);
+        return;
+    }
+    if (checkVersion) checkPromptVersion();
 }
 
 function migrateFromOldVersion() {
@@ -127,10 +131,8 @@ function migrateFromOldVersion() {
             resetToDefaultManager();
         }
     } else {
-        presetToast('success', 'toast.initialized');
         resetToDefaultManager();
-        loadActivePreset();
-        savePresets();
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(presetManager));
     }
 }
 
@@ -245,7 +247,6 @@ export function loadActivePreset() {
             presetManager.presets[activePresetName].prompts = JSON.parse(JSON.stringify(currentPresets));
             presetManager.presets[activePresetName].mixedOrder = JSON.parse(JSON.stringify(currentMixedOrder));
             localStorage.setItem(SETTINGS_KEY, JSON.stringify(presetManager));
-            presetToast('info', 'toast.autoUpdated');
         }
         const novelProcessorOrder = currentMixedOrder.novel_processor || [];
         const hasChapterContent = novelProcessorOrder.some(item => item.type === 'conditional' && item.id === 'chapterContent');

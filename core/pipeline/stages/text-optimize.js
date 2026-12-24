@@ -4,8 +4,10 @@
  * 若优化未开启或 AI 调用失败，不阻断后续阶段。
  */
 import { processOptimization } from '../../summarizer.js';
+import { isLite } from '../../../utils/edition.js';
 
 export async function textOptimizeStage(ctx, next) {
+    if (isLite) return next();
     const { latestMessage, chat, messageId } = ctx;
     const previousMessages = chat.slice(0, messageId);
     try {
