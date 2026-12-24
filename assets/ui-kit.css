@@ -1106,6 +1106,14 @@
 }
 
 #amily2_chat_optimiser .disclaimer-emo {
+    appearance: none;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    font-family: inherit;
+    white-space: normal;
+    touch-action: manipulation;
+    user-select: none;
     color: var(--am2-muted) !important;
     font-size: 12px !important;
     font-style: italic !important;
@@ -1127,6 +1135,129 @@
     display: inline !important;
     margin: 0 !important;
     font-weight: 600;
+}
+
+#amily2_chat_optimiser dialog.am2-project-history {
+    box-sizing: border-box;
+    width: min(820px, 94vw);
+    max-height: 88vh;
+    max-height: 88dvh;
+    min-width: 0;
+    margin: auto;
+    padding: 0;
+    overflow: hidden;
+    background: var(--amily2-bg-color, #22252c);
+    border: var(--am2-border-strong);
+    border-radius: var(--am2-radius-lg);
+    box-shadow: var(--am2-shadow-lg);
+    color: var(--am2-text, inherit);
+    font-size: 14px;
+    line-height: 1.75;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.am2-project-history[open] {
+    display: flex;
+    flex-direction: column;
+}
+
+@supports selector(dialog::backdrop) {
+    .am2-project-history::backdrop {
+        background: rgb(0 0 0 / 55%);
+    }
+}
+
+.am2-history-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: none;
+    padding: 6px 8px 6px 18px;
+    border-bottom: var(--am2-border);
+    font-size: 16px;
+}
+
+.am2-history-close {
+    width: 40px;
+    height: 40px;
+    border: 0;
+    border-radius: var(--am2-radius-sm);
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.am2-history-close:is(:hover, :focus-visible) {
+    background: var(--am2-surface-hover);
+}
+
+.am2-history-body {
+    padding: 16px 18px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.am2-history-body > h4 {
+    margin: 1em 0 0.25em;
+    font-size: 1em;
+    font-weight: 600;
+}
+
+.am2-history-body > p {
+    margin: 0 0 0.7em;
+}
+
+.am2-history-body > .am2-history-dialogue {
+    margin: 0.8em 0;
+    border-inline-start: 3px solid var(--am2-accent, currentColor);
+    padding: 0 0 0 0.85em;
+    color: inherit;
+    font-style: normal;
+    white-space: normal;
+}
+
+.am2-history-body > .am2-history-dialogue p {
+    margin: 0.3em 0;
+}
+
+.am2-history-images {
+    min-width: 0;
+    margin-block: 0.5em;
+    border-inline-start: 2px solid var(--am2-accent, currentColor);
+    padding-inline-start: 0.75em;
+}
+
+.am2-history-images > summary {
+    padding-block: 0.5em;
+    cursor: pointer;
+}
+
+.am2-history-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+    gap: 16px 12px;
+    padding-block: 6px 12px;
+}
+
+.am2-history-grid > a {
+    min-width: 0;
+    color: inherit;
+    font-size: 13px;
+    line-height: 1.5;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.am2-history-grid img {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 480px;
+    object-fit: contain;
+    margin-block-end: 6px;
+    cursor: zoom-in;
 }
 
 /* 版本信息：经典三栏（当前 | 铃铛/更新 | 最新） */

@@ -26,6 +26,53 @@ const extensionFolderPath = `scripts/extensions/third-party/${extensionName}`;
 let disposeHomeStatus = () => {};
 let disposeDiagnostics = () => {};
 
+function bindProjectHistory(root) {
+    const quote = root.querySelector('.disclaimer-emo');
+    const dialog = root.querySelector('.am2-project-history');
+    if (!quote || !dialog) return;
+
+    let taps = 0;
+    let lastTap = 0;
+    root.addEventListener('click', event => {
+        if (event.target !== quote || event.timeStamp - lastTap > 1200) taps = 0;
+        if (event.target !== quote || dialog.open) return;
+        lastTap = event.timeStamp;
+        if (++taps < 7) return;
+
+        taps = 0;
+        dialog.showModal();
+    });
+    dialog.querySelector('.am2-history-close').addEventListener('click', () => dialog.close());
+
+    for (const section of dialog.querySelectorAll('.am2-history-images')) {
+        section.addEventListener('toggle', () => {
+            if (!section.open || section.querySelector('.am2-history-grid')) return;
+
+            const grid = document.createElement('div');
+            grid.className = 'am2-history-grid';
+            for (const id of section.dataset.historyImages.split(' ')) {
+                if (!/^\d{2}$/.test(id)) continue;
+                const link = document.createElement('a');
+                link.href = `${extensionFolderPath}/assets/project-history/${id}.png`;
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+
+                const image = document.createElement('img');
+                image.alt = '';
+                image.loading = 'lazy';
+                image.decoding = 'async';
+                image.src = link.href;
+                const caption = document.createElement('span');
+                caption.dataset.amilyI18n = `main.historyImage${id}`;
+                link.append(image, caption);
+                grid.append(link);
+            }
+            applyTranslations(grid);
+            section.append(grid);
+        });
+    }
+}
+
 function bindHomeStatus(mainContainer) {
     disposeHomeStatus();
     const slot = document.createElement('div');
@@ -119,6 +166,7 @@ async function initializePanel(contentPanel, errorContainer) {
 
         if (mainContainer.length) {
             prepareWorkspace(mainContainer[0]);
+            bindProjectHistory(mainContainer[0]);
             registerAllModules();
             await registry.mountAll({
                 baseUrl: extensionFolderPath + '/',
