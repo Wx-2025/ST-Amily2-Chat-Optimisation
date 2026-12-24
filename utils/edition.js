@@ -1,0 +1,1 @@
+export let isLite=!1;export function selectEdition(settings){isLite="classic"!==settings?.amilyEdition}export function effectiveFillingMode(settings){const mode=settings?.filling_mode||"main-api";return isLite&&"optimized"===mode?"main-api":mode}
