@@ -235,7 +235,7 @@
             </fieldset>
 
             <div class="disclaimer-box">
-                <p class="disclaimer-emo" data-amily-i18n="main.quote">“我也想过琴棋书画诗酒花，奈何生活只有柴米油盐酱醋茶。”</p>
+                <button type="button" class="disclaimer-emo" aria-haspopup="dialog" data-amily-i18n="main.quote">“我也想过琴棋书画诗酒花，奈何生活只有柴米油盐酱醋茶。”</button>
                 <p class="disclaimer-text">
                     <strong data-amily-i18n="main.disclaimerLabel">免责声明：</strong><span data-amily-i18n="main.disclaimerText">本插件仅供个人学习与技术交流使用，严禁用于任何商业目的或非法活动。使用者需自行承担因使用本插件而产生的一切风险与法律责任，开发者对此不承担任何责任。</span>
                 </p>
@@ -270,6 +270,62 @@
                     </div>
                 </div>
             </fieldset>
+
+            <dialog class="am2-project-history" aria-labelledby="am2-history-title">
+                <header class="am2-history-header">
+                    <strong id="am2-history-title" data-amily-i18n="main.projectHistory">项目往事</strong>
+                    <button type="button" class="am2-history-close" aria-label="关闭项目往事" data-amily-i18n-aria-label="main.historyClose">
+                        <i class="fas fa-times" aria-hidden="true"></i>
+                    </button>
+                </header>
+                <div class="am2-history-body">
+                    <p data-amily-i18n="main.historyIntro">2025 年 12 月，社区对 Amily 的安全性和收费情况提出了质疑。这里把当时的原帖、工单和我们补充的群聊放在一起，供读者对照。拼图和红字批注来自原帖，不是我们的结论。截图已遮挡个人标识和接口信息，部分拼图与单图内容重复。</p>
+                    <details class="am2-history-images" data-history-images="01 02 03 04">
+                        <summary data-amily-i18n="main.historyGallerySources">原帖 · 收费质疑与作者身份（4 张）</summary>
+                    </details>
+                    <p data-amily-i18n="main.historyIdentity">原帖把群管理身份、群内称呼和仓库链接放在一起，用来说明讨论的是哪位作者。我们不回避 49 是原作者。是否把付款作为更新条件，要另看当时的对话。</p>
+                    <h4 data-amily-i18n="main.historySafety">旧版的安全问题</h4>
+                    <details class="am2-history-images" data-history-images="15 16 17 18 19 20 21">
+                        <summary data-amily-i18n="main.historyGalleryReport">原帖 · 旧版安全问题（7 张）</summary>
+                    </details>
+                    <p data-amily-i18n="main.historySafetyText">我们承认旧版前端渲染存在安全风险，并为此做了修复。当时的工单也说明，演示针对的是插件代码，并不意味着作者的公告使用了演示中的调用方式。我们接受对代码的批评，但这些材料不足以证明有人故意设置后门。</p>
+                    <h4 data-amily-i18n="main.historyGifts">群红包与服务器续费</h4>
+                    <details class="am2-history-images" data-history-images="05 06 07 08">
+                        <summary data-amily-i18n="main.historyGalleryPackets">原帖 · 赞助说法与红包状态（4 张）</summary>
+                    </details>
+                    <p data-amily-i18n="main.historyHundreds">原帖图四用红字标注「赞助了几百块」。能看到的是一段有争议的对话，图里没有收款明细，也没有列出付款才能获得的功能。下文提到的维护者转账是另一段记录，不能仅凭金额把两者当成同一笔。</p>
+                    <details class="am2-history-images" data-history-images="22">
+                        <summary data-amily-i18n="main.historyGalleryTicket">工单 · 18.88 元与 200 元（1 张）</summary>
+                    </details>
+                    <details class="am2-history-images" data-history-images="23 24">
+                        <summary data-amily-i18n="main.historyGalleryChat">补充群聊 · 12 月 21 日的红包（2 张）</summary>
+                    </details>
+                    <p data-amily-i18n="main.historyGiftsText">2025 年 12 月 21 日 19:30 左右，49 在群里说「得改一个数字」「会被累死的」。恒我发了「冬至的奶茶」红包，又引用红包说：「赞助你一杯奶茶，请拼尽全力去改这几个数字！」49 回道：「突然有点思路了我感觉！」「思路增加了！！」</p>
+                    <p data-amily-i18n="main.historyGiftNotes">接着，群友发了「喝完奶茶再吃个炸串」「奶茶没有奶茶小料可以有」等红包。有人问是不是服务器到期，49 说最初写插件时没想过会给大家用，要在月底前改好那段逻辑。随后另一条红包备注写着「给服务器续费！」。这是群友写的备注，并非 49 提出的收费要求。</p>
+                    <p data-amily-i18n="main.historyGiftDate">按维护者的说明，群里提到从 2025 年 12 月 31 日改到 2026 年 12 月 31 日的是插件校验日期，后续版本又延到了 2099 年。这个日期不是服务器租期。</p>
+                    <p data-amily-i18n="main.historyReceipts">另一张截图中，「冬至的奶茶」红包显示「已过期」。管理组称另有支付详情，但工单截图没有附上明细。我们无法仅凭这些截图核实哪些红包被领取，也没看到 49 要求用户先付款才能继续使用 Amily。</p>
+                    <h4 data-amily-i18n="main.historyOtherTitle">工单里的「200 元改插件」</h4>
+                    <details class="am2-history-images" data-history-images="25 26">
+                        <summary data-amily-i18n="main.historyGalleryPlugin">补充群聊 · 修改的是哪个插件（2 张）</summary>
+                    </details>
+                    <p data-amily-i18n="main.historyOther">工单称 49 收取了 200 元，把「把插件丢给我，30 分钟搞不定算我输」连在一起引用。群聊记录里，这两句话之间还有可乐姐的回复。</p>
+                    <p data-amily-i18n="main.historyOtherContext">当晚，可乐姐发过一个备注为「恭喜发财」的红包。随后，一位群友提议让 49 顺便帮可乐姐修「小手机」的图片后端聚合。19:37:29，可乐姐贴出任务清单，说「感觉能干到猴年马月」。以下按群聊顺序摘录，省略了部分称呼。</p>
+                    <blockquote class="am2-history-dialogue">
+                        <p data-amily-i18n="main.historyChatKele">可乐姐：「我现在让他回复评论都费劲」</p>
+                        <p data-amily-i18n="main.historyChatOffer">49：「把插件丢我」「剩下的交给我」</p>
+                        <p data-amily-i18n="main.historyChatReply">可乐姐：「不要」</p>
+                        <p data-amily-i18n="main.historyChatChallenge">49：「30分钟我搞不定算我输」</p>
+                    </blockquote>
+                    <p data-amily-i18n="main.historyOtherConclusion">据维护者回忆，49 提议帮忙改的是可乐姐自己的插件。截图能看到群友提议、49 主动帮忙和可乐姐当场拒绝。200 元这个金额来自工单，群聊截图没有显示红包金额、领取结果，也没有显示双方约定用这笔钱换取修改服务。仅凭这段对话，不能认定双方谈成了付费委托，更不能据此认定 Amily 向用户收费。</p>
+                    <h4 data-amily-i18n="main.historySupport">维护者之间的功能赞助</h4>
+                    <p data-amily-i18n="main.historySupportText">2025 年 9 月 27 日晚，我先提出翰林院的检索改进方案，随后主动提出赞助，并向原作者转了钱。我们讨论过开发时间和署名。我当时确实用了「这个功能的赞助」这个说法。这段记录能说明我出钱支持过这项改进，但没有约定其他用户必须付费才能使用它。</p>
+                    <h4 data-amily-i18n="main.historyThirdParty">教程里的第三方接口</h4>
+                    <details class="am2-history-images" data-history-images="09 10 11 12 13 14">
+                        <summary data-amily-i18n="main.historyGalleryApi">原帖 · 发布时间与第三方接口（6 张）</summary>
+                    </details>
+                    <p data-amily-i18n="main.historyThirdPartyText">一张群文件列表只标了 7 月 13 日，另一张社区帖子截图显示 7 月 13 日 18:54。两张图不能排出当天的发布先后。教程里展示过第三方接口，但现有截图没有显示双方约定了推广报酬或分成。</p>
+                </div>
+            </dialog>
 
             <fieldset id="amily2_quick_jump" class="settings-group am2-quick-jump-card">
                 <legend><i class="fas fa-location-arrow"></i> <span data-amily-i18n="actions.jumpFloor">跳转到楼层</span></legend>
